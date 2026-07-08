@@ -127,6 +127,50 @@ describe("RepositoryIndex", () => {
     expect(codes).toContain("deck-missing-asset");
   });
 
+  it("validates slide metadata, Mermaid blocks, math blocks, and backgrounds", async () => {
+    write(
+      "alpha/bad-deck.md",
+      [
+        "---",
+        "type: Deck",
+        "title: Bad Deck",
+        "---",
+        "",
+        "---",
+        "layout: impossible",
+        "background: ./missing-background.svg",
+        "surprise: true",
+        "---",
+        "",
+        "## Bad Slide",
+        "",
+        "```mermaid",
+        "```",
+        "",
+        "$$",
+        "x = 1",
+        "",
+        "Bad inline math $\\frac{1}{$"
+      ].join("\n")
+    );
+
+    const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
+    const codes = index.validation
+      .filter((finding) => finding.path === "alpha/bad-deck.md")
+      .map((finding) => finding.code);
+
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "deck-unsupported-layout",
+        "deck-slide-unknown-metadata",
+        "deck-missing-background",
+        "empty-mermaid-diagram",
+        "invalid-math",
+        "unclosed-math-block"
+      ])
+    );
+  });
+
   it("normalizes local links, broken links, and source-context links", async () => {
     const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
     const one = index.concepts.find((concept) => concept.path === "alpha/one.md");

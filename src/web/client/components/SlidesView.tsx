@@ -12,7 +12,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useRef, useState } from "react";
 
-import type { Concept } from "../../../domain/schemas.js";
+import type { Concept, Slide } from "../../../domain/schemas.js";
 import { Markdown } from "./Markdown.js";
 
 export function SlidesView({
@@ -29,10 +29,16 @@ export function SlidesView({
   const deck = concept.deck;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
+  const [noteStep, setNoteStep] = useState(0);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+        return;
+      }
+      if ((event.key === " " || event.key === "Enter") && (deck?.slides[slideIndex]?.noteSections.length ?? 0) > 1) {
+        event.preventDefault();
+        setNoteStep((value) => clamp(value + 1, 0, (deck?.slides[slideIndex]?.noteSections.length ?? 1) - 1));
         return;
       }
       if (event.key === "ArrowRight" || event.key === "PageDown") {
@@ -47,7 +53,11 @@ export function SlidesView({
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
-  }, [deck?.slides.length, isTheaterMode, onSlideChange, slideIndex]);
+  }, [deck?.slides, deck?.slides.length, isTheaterMode, onSlideChange, slideIndex]);
+
+  useEffect(() => {
+    setNoteStep(0);
+  }, [slideIndex]);
 
   useEffect(() => {
     if (!isTheaterMode) {
@@ -71,6 +81,7 @@ export function SlidesView({
 
   const selectedIndex = clamp(slideIndex, 0, deck.slides.length - 1);
   const slide = deck.slides[selectedIndex]!;
+  const layout = supportedLayout(slide.metadata.layout);
   const aspectRatio = deck.metadata.aspectRatio === "4:3" ? "4 / 3" : "16 / 9";
   const theaterWidth =
     deck.metadata.aspectRatio === "4:3"
@@ -173,7 +184,7 @@ export function SlidesView({
           }}
         >
           <Paper
-            className="SlidePaper"
+            className={["SlidePaper", slide.metadata.class].filter(Boolean).join(" ")}
             variant="outlined"
             sx={{
               width: isTheaterMode ? theaterWidth : "min(100%, 1100px)",
@@ -181,11 +192,28 @@ export function SlidesView({
               aspectRatio,
               overflow: "hidden",
               boxShadow: "0 18px 44px rgb(34 37 31 / 14%)",
+              ...(slide.metadata.background
+                ? {
+                    backgroundImage: `linear-gradient(rgb(255 255 255 / 88%), rgb(255 255 255 / 88%)), url(${assetUrl(concept.path, slide.metadata.background)})`,
+                    backgroundPosition: "center",
+                    backgroundRepeat: "no-repeat",
+                    backgroundSize: "cover"
+                  }
+                : {}),
+              ...(slide.metadata.transition
+                ? {
+                    animation: "okfSlideFade 180ms ease-out",
+                    "@keyframes okfSlideFade": {
+                      from: { opacity: 0.84, transform: "translateY(4px)" },
+                      to: { opacity: 1, transform: "translateY(0)" }
+                    }
+                  }
+                : {}),
               ".SlideStage:fullscreen &": { width: "min(92vw, 1500px)" }
             }}
           >
-            <Box sx={{ height: "100%", overflow: "auto", p: { xs: 3, md: 6.5 } }}>
-              <Markdown markdown={slide.body} sourcePath={concept.path} slide onSelect={onSelect} />
+            <Box sx={{ height: "100%", overflow: "auto", p: slidePadding(layout) }}>
+              <SlideContent slide={slide} sourcePath={concept.path} onSelect={onSelect} />
             </Box>
           </Paper>
         </Box>
@@ -216,9 +244,32 @@ export function SlidesView({
             <Typography variant="h3" fontSize={14} mb={1}>
               Notes
             </Typography>
-            <Typography whiteSpace="pre-wrap" color={slide.notes ? "text.primary" : "text.secondary"}>
-              {slide.notes ?? "No presenter notes."}
-            </Typography>
+            {slide.noteSections.length > 0 ? (
+              <Stack spacing={1}>
+                {slide.noteSections.map((section) => (
+                  <Paper
+                    key={section.index}
+                    variant="outlined"
+                    sx={{
+                      p: 1.25,
+                      bgcolor: section.index === noteStep ? "#f4f7ef" : "background.default",
+                      borderColor: section.index === noteStep ? "primary.main" : "divider"
+                    }}
+                  >
+                    <Typography whiteSpace="pre-wrap">{section.body}</Typography>
+                  </Paper>
+                ))}
+                {slide.noteSections.length > 1 ? (
+                  <Typography variant="caption" color="text.secondary">
+                    Press Space or Enter to advance note sections.
+                  </Typography>
+                ) : null}
+              </Stack>
+            ) : (
+              <Typography whiteSpace="pre-wrap" color={slide.notes ? "text.primary" : "text.secondary"}>
+                {slide.notes ?? "No presenter notes."}
+              </Typography>
+            )}
           </Paper>
         </Stack>
       </Stack>
@@ -228,4 +279,153 @@ export function SlidesView({
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function SlideContent({
+  slide,
+  sourcePath,
+  onSelect
+}: {
+  readonly slide: Slide;
+  readonly sourcePath: string;
+  readonly onSelect: (path: string) => void;
+}) {
+  const layout = supportedLayout(slide.metadata.layout);
+
+  if (layout === "cover" || layout === "center") {
+    return (
+      <Box
+        sx={{
+          minHeight: "100%",
+          display: "grid",
+          placeItems: "center",
+          textAlign: layout === "cover" ? "center" : "left",
+          ".Markdown": { width: "min(100%, 820px)" }
+        }}
+      >
+        <Markdown markdown={slide.body} sourcePath={sourcePath} slide onSelect={onSelect} />
+      </Box>
+    );
+  }
+
+  if (layout === "two-cols") {
+    const [left, right] = splitColumns(slide.body);
+    return (
+      <Box
+        sx={{
+          minHeight: "100%",
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(0, 1fr)" },
+          gap: { xs: 2.5, md: 5 },
+          alignItems: "start"
+        }}
+      >
+        <Markdown markdown={left} sourcePath={sourcePath} slide onSelect={onSelect} />
+        <Markdown markdown={right} sourcePath={sourcePath} slide onSelect={onSelect} />
+      </Box>
+    );
+  }
+
+  if (layout === "image-left" || layout === "image-right") {
+    const image = extractFirstMarkdownImage(slide.body);
+    if (image) {
+      const imageNode = (
+        <Box
+          component="img"
+          src={assetUrl(sourcePath, image.href)}
+          alt={image.alt}
+          sx={{ width: "100%", maxHeight: "100%", objectFit: "contain" }}
+        />
+      );
+      const contentNode = <Markdown markdown={image.body} sourcePath={sourcePath} slide onSelect={onSelect} />;
+      return (
+        <Box
+          sx={{
+            minHeight: "100%",
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "minmax(0, 0.9fr) minmax(0, 1.1fr)" },
+            gap: { xs: 2.5, md: 5 },
+            alignItems: "center"
+          }}
+        >
+          {layout === "image-left" ? imageNode : contentNode}
+          {layout === "image-left" ? contentNode : imageNode}
+        </Box>
+      );
+    }
+  }
+
+  return <Markdown markdown={slide.body} sourcePath={sourcePath} slide onSelect={onSelect} />;
+}
+
+function supportedLayout(value: string | undefined): "default" | "cover" | "center" | "two-cols" | "image-left" | "image-right" {
+  switch (value) {
+    case "cover":
+    case "center":
+    case "two-cols":
+    case "image-left":
+    case "image-right":
+      return value;
+    default:
+      return "default";
+  }
+}
+
+function slidePadding(layout: ReturnType<typeof supportedLayout>) {
+  return layout === "cover" || layout === "center"
+    ? { xs: 3, md: 6.5 }
+    : { xs: 3, md: 5 };
+}
+
+function splitColumns(body: string): [string, string] {
+  const parts = body.split(/^\s*::\s*$/m);
+  if (parts.length >= 2) {
+    return [parts[0]?.trim() ?? "", parts.slice(1).join("\n::\n").trim()];
+  }
+
+  const headingSplit = body.split(/^##\s+/m);
+  if (headingSplit.length >= 3) {
+    return [`## ${headingSplit[1]?.trim() ?? ""}`, `## ${headingSplit.slice(2).join("\n## ").trim()}`];
+  }
+
+  return [body, ""];
+}
+
+function extractFirstMarkdownImage(body: string): { alt: string; href: string; body: string } | undefined {
+  const match = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/.exec(body);
+  if (!match) {
+    return undefined;
+  }
+  return {
+    alt: match[1] ?? "",
+    href: match[2] ?? "",
+    body: body.replace(match[0], "").trim()
+  };
+}
+
+function assetUrl(sourcePath: string, href: string): string {
+  if (/^(https?:)?\/\//.test(href) || href.startsWith("data:")) {
+    return href;
+  }
+  return `/api/file?path=${encodeURIComponent(resolveRelativePath(sourcePath, href))}`;
+}
+
+function resolveRelativePath(sourcePath: string, href: string): string {
+  const cleanHref = href.split("#")[0] ?? "";
+  if (cleanHref.startsWith("/")) {
+    return cleanHref.replace(/^\/+/, "");
+  }
+  const parts = sourcePath.split("/");
+  parts.pop();
+  for (const part of cleanHref.split("/")) {
+    if (!part || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      parts.pop();
+      continue;
+    }
+    parts.push(part);
+  }
+  return parts.join("/");
 }

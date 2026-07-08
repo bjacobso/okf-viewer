@@ -51,12 +51,41 @@ export const DeckMetadata = Schema.Struct({
 });
 export type DeckMetadata = Schema.Schema.Type<typeof DeckMetadata>;
 
+export const SlideLayout = Schema.Literal(
+  "default",
+  "cover",
+  "center",
+  "two-cols",
+  "image-left",
+  "image-right"
+);
+export type SlideLayout = Schema.Schema.Type<typeof SlideLayout>;
+
+export const SlideMetadata = Schema.Struct({
+  layout: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  class: Schema.optional(Schema.String),
+  background: Schema.optional(Schema.String),
+  transition: Schema.optional(Schema.String),
+  hide: Schema.optional(Schema.Boolean),
+  unknownKeys: Schema.Array(Schema.String)
+});
+export type SlideMetadata = Schema.Schema.Type<typeof SlideMetadata>;
+
+export const NoteSection = Schema.Struct({
+  index: Schema.Number,
+  body: Schema.String
+});
+export type NoteSection = Schema.Schema.Type<typeof NoteSection>;
+
 export const Slide = Schema.Struct({
   id: Schema.String,
   index: Schema.Number,
   title: Schema.String,
+  metadata: SlideMetadata,
   body: Schema.String,
   notes: Schema.optional(Schema.String),
+  noteSections: Schema.Array(NoteSection),
   headings: Schema.Array(Heading),
   links: Schema.Array(DocLink)
 });

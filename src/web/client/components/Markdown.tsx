@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
+import Alert from "@mui/material/Alert";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
@@ -9,9 +10,37 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
+import hljs from "highlight.js/lib/core";
+import bash from "highlight.js/lib/languages/bash";
+import css from "highlight.js/lib/languages/css";
+import javascript from "highlight.js/lib/languages/javascript";
+import json from "highlight.js/lib/languages/json";
+import markdown from "highlight.js/lib/languages/markdown";
+import typescript from "highlight.js/lib/languages/typescript";
+import xml from "highlight.js/lib/languages/xml";
+import yaml from "highlight.js/lib/languages/yaml";
+import { useEffect, useId, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+
+hljs.registerLanguage("bash", bash);
+hljs.registerLanguage("css", css);
+hljs.registerLanguage("html", xml);
+hljs.registerLanguage("javascript", javascript);
+hljs.registerLanguage("js", javascript);
+hljs.registerLanguage("json", json);
+hljs.registerLanguage("markdown", markdown);
+hljs.registerLanguage("md", markdown);
+hljs.registerLanguage("sh", bash);
+hljs.registerLanguage("tsx", typescript);
+hljs.registerLanguage("typescript", typescript);
+hljs.registerLanguage("ts", typescript);
+hljs.registerLanguage("xml", xml);
+hljs.registerLanguage("yaml", yaml);
+hljs.registerLanguage("yml", yaml);
 
 export function Markdown({
   markdown,
@@ -53,7 +82,11 @@ export function Markdown({
         }
       }}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(sourcePath, slide, onSelect)}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+        components={markdownComponents(sourcePath, slide, onSelect)}
+      >
         {markdown}
       </ReactMarkdown>
     </Box>
@@ -96,16 +129,8 @@ function markdownComponents(
       const resolvedSrc = resolveAssetSrc(sourcePath, src);
       return <Box component="img" src={resolvedSrc} alt={alt ?? ""} />;
     },
-    pre: ({ children }) => (
-      <Box component="pre" sx={{ overflow: "auto", borderRadius: 1, bgcolor: "#eef3ef", color: "#16313b", p: 2 }}>
-        {children}
-      </Box>
-    ),
-    code: ({ className, children }) => (
-      <Box component="code" className={className} sx={{ borderRadius: 0.5, bgcolor: "#eef3ef", color: "#16313b", px: 0.5 }}>
-        {children}
-      </Box>
-    ),
+    pre: ({ children }) => <>{children}</>,
+    code: ({ className, children }) => renderCode(className, children, slide),
     blockquote: ({ children }) => <Box component="blockquote">{children}</Box>,
     table: ({ children }) => (
       <TableContainer component={Paper} variant="outlined" sx={{ my: 2 }}>
@@ -124,6 +149,151 @@ function markdownComponents(
     input: ({ checked, type }) =>
       type === "checkbox" ? <Checkbox size="small" checked={Boolean(checked)} disabled sx={{ p: 0, mr: 0.75 }} /> : null
   };
+}
+
+function renderCode(className: string | undefined, children: React.ReactNode, slide: boolean) {
+  const code = String(children).replace(/\n$/, "");
+  const language = languageFromClassName(className);
+  const isBlock = Boolean(language) || code.includes("\n");
+
+  if (!isBlock) {
+    return (
+      <Box component="code" className={className} sx={{ borderRadius: 0.5, bgcolor: "#eef3ef", color: "#16313b", px: 0.5 }}>
+        {children}
+      </Box>
+    );
+  }
+
+  if (language === "mermaid") {
+    return <MermaidDiagram source={code} slide={slide} />;
+  }
+
+  const highlighted = highlightCode(code, language);
+  return (
+    <Box
+      component="pre"
+      className={className}
+      sx={{
+        overflow: "auto",
+        borderRadius: 1,
+        bgcolor: "#101820",
+        color: "#dfe7e7",
+        fontSize: slide ? 17 : 14,
+        lineHeight: 1.55,
+        p: 0,
+        my: slide ? 2 : 1.5,
+        "& code": {
+          display: "grid",
+          gridTemplateColumns: "auto 1fr",
+          minWidth: "100%",
+          py: 1.5
+        },
+        ".CodeLineNumber": {
+          color: "#7d8f94",
+          userSelect: "none",
+          textAlign: "right",
+          minWidth: "3ch",
+          px: 1.5,
+          borderRight: "1px solid rgb(255 255 255 / 10%)"
+        },
+        ".CodeLineContent": {
+          px: 1.5,
+          whiteSpace: "pre"
+        },
+        ".hljs-keyword, .hljs-selector-tag, .hljs-title.function_": { color: "#8fc7ff" },
+        ".hljs-string, .hljs-attr": { color: "#a8d977" },
+        ".hljs-number, .hljs-literal": { color: "#f0b47b" },
+        ".hljs-comment": { color: "#819197", fontStyle: "italic" },
+        ".hljs-built_in, .hljs-type": { color: "#d8b4fe" }
+      }}
+    >
+      <Box
+        component="code"
+        aria-label={language ? `${language} code` : "code"}
+        dangerouslySetInnerHTML={{ __html: withLineNumbers(highlighted) }}
+      />
+    </Box>
+  );
+}
+
+export function languageFromClassName(className: string | undefined): string | undefined {
+  const match = /language-([a-z0-9_-]+)/i.exec(className ?? "");
+  return match?.[1]?.toLowerCase();
+}
+
+export function highlightCode(code: string, language: string | undefined): string {
+  if (!language || !hljs.getLanguage(language)) {
+    return escapeHtml(code);
+  }
+
+  try {
+    return hljs.highlight(code, { language, ignoreIllegals: true }).value;
+  } catch {
+    return escapeHtml(code);
+  }
+}
+
+function withLineNumbers(html: string): string {
+  const lines = html.split("\n");
+  return lines
+    .map((line, index) => [
+      `<span class="CodeLineNumber">${index + 1}</span>`,
+      `<span class="CodeLineContent">${line || " "}</span>`
+    ].join(""))
+    .join("");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function MermaidDiagram({ source, slide }: { readonly source: string; readonly slide: boolean }) {
+  const reactId = useId();
+  const diagramId = useMemo(() => `mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`, [reactId]);
+  const [svg, setSvg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void import("mermaid").then(async ({ default: mermaid }) => {
+      try {
+        mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+        const result = await mermaid.render(diagramId, source);
+        if (!cancelled) {
+          setSvg(result.svg);
+          setError(null);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setSvg(null);
+          setError(cause instanceof Error ? cause.message : "Unable to render Mermaid diagram");
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [diagramId, source]);
+
+  if (error) {
+    return <Alert severity="warning">Invalid Mermaid diagram: {error}</Alert>;
+  }
+
+  if (!svg) {
+    return <Typography color="text.secondary">Rendering diagram...</Typography>;
+  }
+
+  return (
+    <Box
+      className="MermaidDiagram"
+      sx={{ my: slide ? 2 : 1.5, "& svg": { display: "block", maxWidth: "100%", height: "auto" } }}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
 }
 
 function renderLink(

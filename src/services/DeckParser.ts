@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { Context, Effect, Layer } from "effect";
+import YAML from "yaml";
 
 import {
   type Deck,
@@ -8,8 +9,10 @@ import {
   type DocLink,
   type Frontmatter,
   type Heading,
+  type NoteSection,
   type RepoPath,
-  type Slide
+  type Slide,
+  type SlideMetadata
 } from "../domain/schemas.js";
 import {
   isInsidePath,
@@ -47,15 +50,16 @@ export function parseDeck(input: DeckParserInput): Deck | undefined {
 
   const metadata = normalizeDeckMetadata(input.frontmatter.deck);
   const slideBodies = splitSlides(input.body);
-  const slides = slideBodies.map((body, index) =>
-    parseSlide({
+  const slides = slideBodies.flatMap((body, rawIndex) => {
+    const slide = parseSlide({
       root: input.root,
       sourcePath: input.path,
       existingMarkdown: input.existingMarkdown,
       body,
-      index
-    })
-  );
+      index: rawIndex
+    });
+    return slide.metadata.hide ? [] : [slide];
+  }).map((slide, index) => ({ ...slide, index }));
 
   return {
     path: input.path,
@@ -70,28 +74,59 @@ export function isDeckCapable(frontmatter: Frontmatter): boolean {
 }
 
 export function splitSlides(body: string): Array<string> {
-  const slides: Array<Array<string>> = [[]];
+  const slides: Array<Array<string>> = [];
+  let current: Array<string> = [];
   let inFence = false;
+  const lines = body.split("\n");
 
-  for (const line of body.split("\n")) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
     if (/^\s*```/.test(line)) {
       inFence = !inFence;
     }
 
     if (!inFence && /^\s*---\s*$/.test(line)) {
-      slides.push([]);
+      pushSlide(slides, current);
+      current = [];
+
+      const metadataEnd = findMetadataEnd(lines, index + 1);
+      if (metadataEnd !== undefined) {
+        current.push(...lines.slice(index + 1, metadataEnd), lines[metadataEnd] ?? "---");
+        index = metadataEnd;
+      }
       continue;
     }
 
-    slides[slides.length - 1]?.push(line);
+    current.push(line);
   }
 
+  pushSlide(slides, current);
   return slides.map((lines) => lines.join("\n").trim()).filter((slide) => slide.length > 0);
+}
+
+function pushSlide(slides: Array<Array<string>>, lines: Array<string>): void {
+  if (lines.join("\n").trim().length > 0) {
+    slides.push(lines);
+  }
+}
+
+function findMetadataEnd(lines: ReadonlyArray<string>, startIndex: number): number | undefined {
+  const candidate: Array<string> = [];
+  for (let index = startIndex; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    if (/^\s*---\s*$/.test(line)) {
+      const yamlText = candidate.join("\n").trim();
+      return looksLikeSlideMetadata(yamlText) ? index : undefined;
+    }
+    candidate.push(line);
+  }
+  return undefined;
 }
 
 export function extractSlideNotes(body: string): {
   readonly body: string;
   readonly notes?: string;
+  readonly noteSections: ReadonlyArray<NoteSection>;
   readonly hasUnclosedNotes: boolean;
 } {
   const notesPattern = /<!--\s*notes:\s*([\s\S]*?)-->/gi;
@@ -100,11 +135,20 @@ export function extractSlideNotes(body: string): {
     notes.push(note.trim());
     return "";
   });
+  const slidevNotes = extractFinalHtmlComment(cleaned);
+  const bodyWithoutNotes = slidevNotes
+    ? cleaned.slice(0, slidevNotes.start).trim()
+    : cleaned.trim();
+  const allNotes = [...notes, ...(slidevNotes ? [slidevNotes.body] : [])]
+    .map((note) => note.trim())
+    .filter((note) => note.length > 0);
+  const joinedNotes = allNotes.join("\n\n");
 
   return {
-    body: cleaned.trim(),
-    ...(notes.length > 0 ? { notes: notes.join("\n\n") } : {}),
-    hasUnclosedNotes: /<!--\s*notes:/i.test(cleaned)
+    body: bodyWithoutNotes,
+    ...(joinedNotes.length > 0 ? { notes: joinedNotes } : {}),
+    noteSections: splitNoteSections(joinedNotes),
+    hasUnclosedNotes: /<!--\s*notes:/i.test(bodyWithoutNotes)
   };
 }
 
@@ -161,21 +205,131 @@ function parseSlide(input: {
   readonly body: string;
   readonly index: number;
 }): Slide {
-  const notesResult = extractSlideNotes(input.body);
+  const { metadata, body } = extractSlideMetadata(input.body);
+  const notesResult = extractSlideNotes(body);
   const headings = extractHeadings(notesResult.body);
-  const title = headings[0]?.text ?? `Slide ${input.index + 1}`;
-  const id = headings[0]?.slug ?? `slide-${input.index + 1}`;
+  const title = metadata.title ?? headings[0]?.text ?? `Slide ${input.index + 1}`;
+  const id = slugify(title) || headings[0]?.slug || `slide-${input.index + 1}`;
   const links = extractLinks(input.root, input.sourcePath, notesResult.body, input.existingMarkdown);
 
   return {
     id,
     index: input.index,
     title,
+    metadata,
     body: notesResult.body,
     ...(notesResult.notes ? { notes: notesResult.notes } : {}),
+    noteSections: [...notesResult.noteSections],
     headings,
     links
   };
+}
+
+export function extractSlideMetadata(body: string): { metadata: SlideMetadata; body: string } {
+  const trimmedStart = body.replace(/^\s+/, "");
+  const explicit = extractExplicitMetadataBlock(trimmedStart);
+  if (explicit) {
+    return explicit;
+  }
+
+  const separator = trimmedStart.search(/^\s*---\s*$/m);
+  if (separator <= 0) {
+    return { metadata: emptySlideMetadata(), body };
+  }
+
+  const yamlText = trimmedStart.slice(0, separator).trim();
+  if (!looksLikeSlideMetadata(yamlText)) {
+    return { metadata: emptySlideMetadata(), body };
+  }
+
+  const afterSeparator = trimmedStart.slice(separator).replace(/^\s*---\s*(?:\n|$)/, "");
+  return {
+    metadata: normalizeSlideMetadata(parseYamlRecord(yamlText)),
+    body: afterSeparator.replace(/^\n/, "")
+  };
+}
+
+function extractExplicitMetadataBlock(body: string): { metadata: SlideMetadata; body: string } | undefined {
+  if (!body.startsWith("---\n")) {
+    return undefined;
+  }
+
+  const end = body.indexOf("\n---", 4);
+  if (end === -1) {
+    return undefined;
+  }
+
+  const yamlText = body.slice(4, end).trim();
+  if (!looksLikeSlideMetadata(yamlText)) {
+    return undefined;
+  }
+
+  const bodyStart = body.slice(end).startsWith("\n---\n") ? end + 5 : end + 4;
+  return {
+    metadata: normalizeSlideMetadata(parseYamlRecord(yamlText)),
+    body: body.slice(bodyStart).replace(/^\n/, "")
+  };
+}
+
+function looksLikeSlideMetadata(yamlText: string): boolean {
+  if (yamlText.length === 0) {
+    return false;
+  }
+
+  try {
+    const parsed = parseYamlRecord(yamlText);
+    return Boolean(parsed) && typeof parsed === "object" && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+function parseYamlRecord(yamlText: string): Record<string, unknown> {
+  const parsed = YAML.parse(yamlText);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown>
+    : {};
+}
+
+function normalizeSlideMetadata(record: Record<string, unknown>): SlideMetadata {
+  const allowedKeys = new Set(["layout", "title", "class", "background", "transition", "hide"]);
+  return {
+    ...(typeof record.layout === "string" ? { layout: record.layout } : {}),
+    ...(typeof record.title === "string" ? { title: record.title } : {}),
+    ...(typeof record.class === "string" ? { class: record.class } : {}),
+    ...(typeof record.background === "string" ? { background: record.background } : {}),
+    ...(typeof record.transition === "string" ? { transition: record.transition } : {}),
+    ...(typeof record.hide === "boolean" ? { hide: record.hide } : {}),
+    unknownKeys: Object.keys(record).filter((key) => !allowedKeys.has(key)).sort()
+  };
+}
+
+function emptySlideMetadata(): SlideMetadata {
+  return { unknownKeys: [] };
+}
+
+function extractFinalHtmlComment(body: string): { start: number; body: string } | undefined {
+  const match = /\n?\s*<!--\s*([\s\S]*?)\s*-->\s*$/.exec(body);
+  if (!match || match.index === undefined) {
+    return undefined;
+  }
+  const note = match[1]?.trim() ?? "";
+  if (!note || /^notes:/i.test(note)) {
+    return undefined;
+  }
+  return { start: match.index, body: note };
+}
+
+function splitNoteSections(notes: string): Array<NoteSection> {
+  if (notes.trim().length === 0) {
+    return [];
+  }
+
+  return notes
+    .split(/^\s*\[click\]\s*$/gim)
+    .map((section) => section.trim())
+    .filter((section) => section.length > 0)
+    .map((body, index) => ({ index, body }));
 }
 
 function normalizeDeckMetadata(value: Frontmatter["deck"]): DeckMetadata {

@@ -62,7 +62,47 @@ The current validator reports:
 - Broken local Markdown links.
 - Duplicate concept titles within a bundle.
 - References into `.context/` as source-context warnings.
-- Deck issues such as missing slide assets, invalid aspect ratios, duplicate slide IDs, and unclosed presenter notes.
+- Deck issues such as missing slide assets, missing backgrounds, invalid aspect ratios, duplicate slide IDs, unsupported layouts, unknown slide metadata, empty Mermaid diagrams, unclosed math blocks, and unclosed presenter notes.
+
+## Decks
+
+Markdown files with `type: Deck` or a `deck:` frontmatter object render in slide mode.
+
+Supported deck-level metadata:
+
+```yaml
+deck:
+  theme: okf
+  aspectRatio: "16:9"
+  presenterNotes: true
+```
+
+Supported slide metadata appears immediately after a slide separator:
+
+```md
+---
+layout: two-cols
+title: Example Slide
+background: ./assets/background.svg
+transition: fade
+---
+
+## Example Slide
+```
+
+Supported layouts are `default`, `cover`, `center`, `two-cols`, `image-left`, and `image-right`.
+
+Deck rendering also supports:
+
+- Syntax-highlighted fenced code blocks for common languages such as TypeScript, JavaScript, JSON, YAML, Bash, CSS, HTML, and Markdown.
+- Line numbers for fenced code blocks.
+- Mermaid diagrams in `mermaid` fenced code blocks.
+- Inline and display math through KaTeX.
+- Existing `<!-- notes: ... -->` speaker notes.
+- Slidev-style final HTML comment notes.
+- `[click]` markers inside notes to split note sections.
+
+OKF Viewer intentionally does not execute Vue components, load Slidev themes, run Monaco, implement Magic Move, or provide full Slidev export/recording workflows.
 
 ## Authoring
 

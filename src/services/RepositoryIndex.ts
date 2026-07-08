@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { Context, Effect, Layer } from "effect";
+import katex from "katex";
 import YAML from "yaml";
 
 import {
@@ -75,6 +76,15 @@ const binaryExtensions = new Set([
   ".sqlite",
   ".webp",
   ".zip"
+]);
+
+const supportedSlideLayouts = new Set([
+  "default",
+  "cover",
+  "center",
+  "two-cols",
+  "image-left",
+  "image-right"
 ]);
 
 function buildRepoIndex(rootInput: string): RepoIndex {
@@ -283,6 +293,7 @@ function validateConcepts(root: string, concepts: Array<Concept>): Array<Validat
     }
 
     findings.push(...validateDeck(root, concept));
+    findings.push(...validateMarkdownEnhancements(concept));
 
     if (concept.bundle && !concept.isIndex) {
       const key = `${concept.bundle}:${concept.title.toLowerCase()}`;
@@ -392,6 +403,39 @@ function validateDeck(root: string, concept: Concept): Array<ValidationFinding> 
       });
     }
 
+    for (const key of slide.metadata.unknownKeys) {
+      findings.push({
+        severity: "warning",
+        code: "deck-slide-unknown-metadata",
+        path: concept.path,
+        message: `Unsupported slide metadata key on slide ${slide.index + 1}: ${key}`,
+        detail: "Supported slide metadata keys are layout, title, class, background, transition, and hide."
+      });
+    }
+
+    if (slide.metadata.layout && !supportedSlideLayouts.has(slide.metadata.layout)) {
+      findings.push({
+        severity: "warning",
+        code: "deck-unsupported-layout",
+        path: concept.path,
+        message: `Unsupported slide layout on slide ${slide.index + 1}: ${slide.metadata.layout}`,
+        detail: `Supported layouts are ${[...supportedSlideLayouts].join(", ")}.`
+      });
+    }
+
+    if (slide.metadata.background) {
+      const backgroundPath = resolveLocalAssetPath(root, concept.path, slide.metadata.background);
+      if (backgroundPath && !fs.existsSync(path.resolve(root, backgroundPath))) {
+        findings.push({
+          severity: "error",
+          code: "deck-missing-background",
+          path: concept.path,
+          message: `Missing slide background on slide ${slide.index + 1}: ${slide.metadata.background}`,
+          detail: `Resolved target: ${backgroundPath}`
+        });
+      }
+    }
+
     for (const link of slide.links) {
       if (link.kind === "broken-local") {
         findings.push({
@@ -440,6 +484,115 @@ function validateDeck(root: string, concept: Concept): Array<ValidationFinding> 
   }
 
   return findings;
+}
+
+function validateMarkdownEnhancements(concept: Concept): Array<ValidationFinding> {
+  const findings: Array<ValidationFinding> = [];
+
+  for (const block of extractFencedCodeBlocks(concept.body)) {
+    if (block.language === "mermaid" && block.code.trim().length === 0) {
+      findings.push({
+        severity: "error",
+        code: "empty-mermaid-diagram",
+        path: concept.path,
+        message: "Mermaid code block is empty.",
+        detail: "Add a Mermaid diagram body or remove the empty fenced block."
+      });
+    }
+  }
+
+  if (hasUnbalancedMathBlocks(concept.body)) {
+    findings.push({
+      severity: "error",
+      code: "unclosed-math-block",
+      path: concept.path,
+      message: "Markdown contains an unclosed $$ math block.",
+      detail: "Close display math blocks with a matching $$ delimiter."
+    });
+  }
+
+  for (const math of extractMathExpressions(concept.body)) {
+    try {
+      katex.renderToString(math.expression, {
+        displayMode: math.displayMode,
+        throwOnError: true
+      });
+    } catch (cause) {
+      findings.push({
+        severity: "error",
+        code: "invalid-math",
+        path: concept.path,
+        message: `Invalid ${math.displayMode ? "display" : "inline"} math expression.`,
+        detail: cause instanceof Error ? cause.message : "KaTeX could not parse this math expression."
+      });
+    }
+  }
+
+  return findings;
+}
+
+function extractFencedCodeBlocks(body: string): Array<{ language: string; code: string }> {
+  const blocks: Array<{ language: string; code: string }> = [];
+  const pattern = /^```([a-zA-Z0-9_-]+)?[^\n]*\n([\s\S]*?)^```$/gm;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(body)) !== null) {
+    blocks.push({
+      language: (match[1] ?? "").toLowerCase(),
+      code: match[2] ?? ""
+    });
+  }
+
+  return blocks;
+}
+
+function hasUnbalancedMathBlocks(body: string): boolean {
+  const withoutCode = body.replace(/^```[\s\S]*?^```$/gm, "");
+  const matches = withoutCode.match(/^\s*\$\$\s*$/gm) ?? [];
+  return matches.length % 2 !== 0;
+}
+
+function extractMathExpressions(body: string): Array<{ expression: string; displayMode: boolean }> {
+  const withoutCode = body.replace(/^```[\s\S]*?^```$/gm, "");
+  const expressions: Array<{ expression: string; displayMode: boolean }> = [];
+  const displayPattern = /^\s*\$\$\s*$([\s\S]*?)^\s*\$\$\s*$/gm;
+  let displayMatch: RegExpExecArray | null;
+
+  while ((displayMatch = displayPattern.exec(withoutCode)) !== null) {
+    const expression = displayMatch[1]?.trim() ?? "";
+    if (expression.length > 0) {
+      expressions.push({ expression, displayMode: true });
+    }
+  }
+
+  const withoutDisplay = withoutCode.replace(displayPattern, "");
+  const inlinePattern = /(^|[^\\$])\$([^$\n]+?)\$/g;
+  let inlineMatch: RegExpExecArray | null;
+
+  while ((inlineMatch = inlinePattern.exec(withoutDisplay)) !== null) {
+    const expression = inlineMatch[2]?.trim() ?? "";
+    if (expression.length > 0) {
+      expressions.push({ expression, displayMode: false });
+    }
+  }
+
+  return expressions;
+}
+
+function resolveLocalAssetPath(root: string, sourcePath: RepoPath, href: string): RepoPath | undefined {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+    return undefined;
+  }
+
+  const cleanHref = href.split("#")[0] ?? "";
+  const sourceDirectory = path.dirname(path.resolve(root, sourcePath));
+  const targetAbsolute = path.resolve(sourceDirectory, cleanHref);
+  const relative = path.relative(root, targetAbsolute);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    return undefined;
+  }
+
+  return toRepoPath(relative);
 }
 
 function buildBundleSummaries(
