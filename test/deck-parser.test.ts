@@ -6,7 +6,7 @@ import YAML from "yaml";
 
 import { toRepoPath } from "../src/domain/paths.js";
 import { type Frontmatter } from "../src/domain/schemas.js";
-import { parseDeck, splitSlides } from "../src/services/DeckParser.js";
+import { extractSlideMetadata, extractSlideNotes, parseDeck, splitSlides } from "../src/services/DeckParser.js";
 
 const fixturePath = path.join(import.meta.dirname, "fixtures", "deck.md");
 
@@ -72,6 +72,76 @@ describe("DeckParser", () => {
 
     expect(slides).toHaveLength(2);
     expect(slides[0]).toContain('const x = "---";');
+  });
+
+  it("keeps slide metadata attached to the configured slide", () => {
+    const slides = splitSlides([
+      "# One",
+      "",
+      "---",
+      "layout: two-cols",
+      "transition: fade",
+      "---",
+      "",
+      "## Two",
+      "",
+      "---",
+      "",
+      "# Three"
+    ].join("\n"));
+
+    expect(slides).toHaveLength(3);
+    expect(slides[1]).toContain("layout: two-cols");
+    expect(slides[1]).toContain("## Two");
+
+    const parsed = extractSlideMetadata(slides[1]!);
+    expect(parsed.metadata).toMatchObject({
+      layout: "two-cols",
+      transition: "fade",
+      unknownKeys: []
+    });
+    expect(parsed.body).toContain("## Two");
+    expect(parsed.body).not.toContain("layout: two-cols");
+  });
+
+  it("captures unknown slide metadata without dropping the slide body", () => {
+    const parsed = extractSlideMetadata([
+      "layout: cover",
+      "background: ./cover.svg",
+      "custom: value",
+      "---",
+      "",
+      "# Cover"
+    ].join("\n"));
+
+    expect(parsed.metadata).toMatchObject({
+      layout: "cover",
+      background: "./cover.svg",
+      unknownKeys: ["custom"]
+    });
+    expect(parsed.body).toBe("# Cover");
+  });
+
+  it("parses existing notes, final HTML comment notes, and click sections", () => {
+    const notes = extractSlideNotes([
+      "# Slide",
+      "",
+      "<!-- notes:",
+      "First note",
+      "[click]",
+      "Second note",
+      "-->",
+      "",
+      "<!-- Final note -->"
+    ].join("\n"));
+
+    expect(notes.body).toBe("# Slide");
+    expect(notes.notes).toContain("First note");
+    expect(notes.notes).toContain("Final note");
+    expect(notes.noteSections.map((section) => section.body)).toEqual([
+      "First note",
+      "Second note\n\nFinal note"
+    ]);
   });
 
   it("ignores ordinary non-deck concepts", () => {

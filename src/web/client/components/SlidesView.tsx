@@ -377,7 +377,7 @@ function slidePadding(layout: ReturnType<typeof supportedLayout>) {
     : { xs: 3, md: 5 };
 }
 
-function splitColumns(body: string): [string, string] {
+export function splitColumns(body: string): [string, string] {
   const parts = body.split(/^\s*::\s*$/m);
   if (parts.length >= 2) {
     return [parts[0]?.trim() ?? "", parts.slice(1).join("\n::\n").trim()];
@@ -391,7 +391,7 @@ function splitColumns(body: string): [string, string] {
   return [body, ""];
 }
 
-function extractFirstMarkdownImage(body: string): { alt: string; href: string; body: string } | undefined {
+export function extractFirstMarkdownImage(body: string): { alt: string; href: string; body: string } | undefined {
   const match = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/.exec(body);
   if (!match) {
     return undefined;
@@ -403,14 +403,14 @@ function extractFirstMarkdownImage(body: string): { alt: string; href: string; b
   };
 }
 
-function assetUrl(sourcePath: string, href: string): string {
+export function assetUrl(sourcePath: string, href: string): string {
   if (/^(https?:)?\/\//.test(href) || href.startsWith("data:")) {
     return href;
   }
   return `/api/file?path=${encodeURIComponent(resolveRelativePath(sourcePath, href))}`;
 }
 
-function resolveRelativePath(sourcePath: string, href: string): string {
+export function resolveRelativePath(sourcePath: string, href: string): string {
   const cleanHref = href.split("#")[0] ?? "";
   if (cleanHref.startsWith("/")) {
     return cleanHref.replace(/^\/+/, "");

@@ -233,7 +233,7 @@ export function highlightCode(code: string, language: string | undefined): strin
   }
 }
 
-function withLineNumbers(html: string): string {
+export function withLineNumbers(html: string): string {
   const lines = html.split("\n");
   return lines
     .map((line, index) => [
@@ -243,7 +243,7 @@ function withLineNumbers(html: string): string {
     .join("");
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
