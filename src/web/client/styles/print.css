@@ -1,0 +1,30 @@
+@media print {
+  .ExplorerSidebar,
+  .ExplorerTopbar,
+  .ExplorerHeader,
+  .SlideToolbar,
+  .SlideSide {
+    display: none !important;
+  }
+
+  .ExplorerShell,
+  .ExplorerWorkspace,
+  .ExplorerContent,
+  .SlidesView,
+  .SlideLayout,
+  .SlideStage {
+    display: block !important;
+  }
+
+  .SlideStage {
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+  }
+
+  .SlidePaper {
+    width: 100% !important;
+    box-shadow: none !important;
+    break-after: page;
+  }
+}

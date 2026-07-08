@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Fixture chart">
+  <rect width="320" height="180" fill="#eef3ef" />
+  <path d="M40 140 L120 95 L180 115 L280 45" fill="none" stroke="#236c58" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="40" cy="140" r="10" fill="#236c58" />
+  <circle cx="120" cy="95" r="10" fill="#236c58" />
+  <circle cx="180" cy="115" r="10" fill="#236c58" />
+  <circle cx="280" cy="45" r="10" fill="#236c58" />
+</svg>

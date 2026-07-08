@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OKF bundle map" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#f7f8f5"/>
+  <rect x="56" y="72" width="168" height="84" rx="8" fill="#d9eadf" stroke="#3d6f55" stroke-width="3"/>
+  <rect x="416" y="72" width="168" height="84" rx="8" fill="#e5e7f2" stroke="#45518a" stroke-width="3"/>
+  <rect x="236" y="220" width="168" height="84" rx="8" fill="#f0e2ca" stroke="#8a6432" stroke-width="3"/>
+  <path d="M224 114h192M500 156 404 220M140 156l96 64" fill="none" stroke="#2f3437" stroke-width="4" stroke-linecap="round"/>
+  <text x="140" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="#1f3529">Bundle</text>
+  <text x="500" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="#293057">Concepts</text>
+  <text x="320" y="270" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="#513c1f">Links</text>
+</svg>
