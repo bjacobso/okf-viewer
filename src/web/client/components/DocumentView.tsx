@@ -8,6 +8,7 @@ import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
+import { Suspense, lazy } from "react";
 
 import type { Concept, ConceptDetail, ValidationFinding } from "../../../domain/schemas.js";
 import type { ExplorerView } from "../state.js";
@@ -15,8 +16,12 @@ import { breadcrumbs } from "../repoTree.js";
 import { Markdown } from "./Markdown.js";
 import { MetadataPanel } from "./MetadataPanel.js";
 import { SiblingNav } from "./SiblingNav.js";
-import { SlidesView } from "./SlidesView.js";
 import { ValidationList } from "./ValidationView.js";
+
+const LazySlidesView = lazy(async () => {
+  const module = await import("./SlidesView.js");
+  return { default: module.SlidesView };
+});
 
 export function DocumentView({
   detail,
@@ -67,7 +72,9 @@ export function DocumentView({
           ) : null}
           <Box sx={{ p: { xs: 2, md: 3.5 } }}>
             {concept.deck && contentView === "slides" ? (
-              <SlidesView concept={concept} slideIndex={slideIndex} onSlideChange={onSlideChange} onSelect={onSelect} />
+              <Suspense fallback={<Typography color="text.secondary">Loading slides...</Typography>}>
+                <LazySlidesView concept={concept} slideIndex={slideIndex} onSlideChange={onSlideChange} onSelect={onSelect} />
+              </Suspense>
             ) : (
               <Markdown markdown={concept.body} sourcePath={concept.path} onSelect={onSelect} />
             )}

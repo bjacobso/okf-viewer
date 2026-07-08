@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { escapeHtml, highlightCode, languageFromClassName, withLineNumbers } from "../src/web/client/components/Markdown.js";
+import { escapeHtml, hasMathMarkdown, highlightCode, languageFromClassName, withLineNumbers } from "../src/web/client/components/Markdown.js";
 
 describe("Markdown code rendering helpers", () => {
   it("preserves language classes from fenced code blocks", () => {
@@ -23,5 +23,11 @@ describe("Markdown code rendering helpers", () => {
       '<span class="CodeLineNumber">1</span><span class="CodeLineContent">one</span>',
       '<span class="CodeLineNumber">2</span><span class="CodeLineContent">two</span>'
     ].join(""));
+  });
+
+  it("detects Markdown math before lazy-loading KaTeX styles", () => {
+    expect(hasMathMarkdown("Inline $a + b$ math")).toBe(true);
+    expect(hasMathMarkdown(["$$", "x = 1", "$$"].join("\n"))).toBe(true);
+    expect(hasMathMarkdown("Price is \\$10 and no math")).toBe(false);
   });
 });

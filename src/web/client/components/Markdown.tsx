@@ -25,6 +25,7 @@ import type { Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { loadMermaidRenderer } from "../mermaid.js";
 
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("css", css);
@@ -53,6 +54,12 @@ export function Markdown({
   readonly slide?: boolean;
   readonly onSelect?: (path: string) => void;
 }) {
+  useEffect(() => {
+    if (hasMathMarkdown(markdown)) {
+      void import("katex/dist/katex.min.css");
+    }
+  }, [markdown]);
+
   return (
     <Box
       className={slide ? "Markdown MarkdownSlide" : "Markdown"}
@@ -91,6 +98,10 @@ export function Markdown({
       </ReactMarkdown>
     </Box>
   );
+}
+
+export function hasMathMarkdown(markdown: string): boolean {
+  return /(^|[^\\$])\$[^$\n]+?\$/.test(markdown) || /^\s*\$\$\s*$/m.test(markdown);
 }
 
 function markdownComponents(
@@ -259,9 +270,8 @@ function MermaidDiagram({ source, slide }: { readonly source: string; readonly s
 
   useEffect(() => {
     let cancelled = false;
-    void import("mermaid").then(async ({ default: mermaid }) => {
+    void loadMermaidRenderer().then(async (mermaid) => {
       try {
-        mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
         const result = await mermaid.render(diagramId, source);
         if (!cancelled) {
           setSvg(result.svg);
