@@ -26,6 +26,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { loadMermaidRenderer } from "../mermaid.js";
+import { headingIdByLine } from "../toc.js";
 
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("css", css);
@@ -60,6 +61,8 @@ export function Markdown({
     }
   }, [markdown]);
 
+  const headingIds = useMemo(() => (slide ? new Map<number, string>() : headingIdByLine(markdown)), [markdown, slide]);
+
   return (
     <Box
       className={slide ? "Markdown MarkdownSlide" : "Markdown"}
@@ -92,7 +95,7 @@ export function Markdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
-        components={markdownComponents(sourcePath, slide, onSelect)}
+        components={markdownComponents(sourcePath, slide, onSelect, headingIds)}
       >
         {markdown}
       </ReactMarkdown>
@@ -107,26 +110,27 @@ export function hasMathMarkdown(markdown: string): boolean {
 function markdownComponents(
   sourcePath: string | undefined,
   slide: boolean,
-  onSelect: ((path: string) => void) | undefined
+  onSelect: ((path: string) => void) | undefined,
+  headingIds: ReadonlyMap<number, string>
 ): Components {
   return {
-    h1: ({ children }) => (
-      <Typography component="h1" variant="h1" sx={{ mt: 3, mb: 1, fontSize: slide ? 38 : undefined }}>
+    h1: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h1" variant="h1" sx={{ mt: 3, mb: 1, scrollMarginTop: 24, fontSize: slide ? 38 : undefined }}>
         {children}
       </Typography>
     ),
-    h2: ({ children }) => (
-      <Typography component="h2" variant="h2" sx={{ mt: 2.5, mb: 1, fontSize: slide ? 34 : undefined }}>
+    h2: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h2" variant="h2" sx={{ mt: 2.5, mb: 1, scrollMarginTop: 24, fontSize: slide ? 34 : undefined }}>
         {children}
       </Typography>
     ),
-    h3: ({ children }) => (
-      <Typography component="h3" variant="h3" sx={{ mt: 2, mb: 1, fontSize: slide ? 26 : undefined }}>
+    h3: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h3" variant="h3" sx={{ mt: 2, mb: 1, scrollMarginTop: 24, fontSize: slide ? 26 : undefined }}>
         {children}
       </Typography>
     ),
-    h4: ({ children }) => (
-      <Typography component="h4" variant="h3" sx={{ mt: 2, mb: 1, fontSize: slide ? 24 : 16 }}>
+    h4: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h4" variant="h3" sx={{ mt: 2, mb: 1, scrollMarginTop: 24, fontSize: slide ? 24 : 16 }}>
         {children}
       </Typography>
     ),
@@ -225,6 +229,11 @@ function renderCode(className: string | undefined, children: React.ReactNode, sl
       />
     </Box>
   );
+}
+
+function headingId(headingIds: ReadonlyMap<number, string>, node: unknown): string | undefined {
+  const line = (node as { position?: { start?: { line?: number } } } | undefined)?.position?.start?.line;
+  return typeof line === "number" ? headingIds.get(line) : undefined;
 }
 
 export function languageFromClassName(className: string | undefined): string | undefined {

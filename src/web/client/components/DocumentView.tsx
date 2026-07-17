@@ -16,6 +16,7 @@ import { breadcrumbs } from "../repoTree.js";
 import { Markdown } from "./Markdown.js";
 import { MetadataPanel } from "./MetadataPanel.js";
 import { SiblingNav } from "./SiblingNav.js";
+import { TableOfContents } from "./TableOfContents.js";
 import { ValidationList } from "./ValidationView.js";
 
 const LazySlidesView = lazy(async () => {
@@ -43,6 +44,7 @@ export function DocumentView({
   readonly onConvertToDeck: (path: string) => Promise<void>;
 }) {
   const concept = detail.concept;
+  const showDocument = !(concept.deck && contentView === "slides");
   return (
     <Stack spacing={2.5} sx={{ p: { xs: 2, md: 3 } }}>
       <PathCrumbs path={concept.path} onSelect={onSelect} />
@@ -81,7 +83,8 @@ export function DocumentView({
           </Box>
         </Paper>
 
-        <Stack spacing={1.5} sx={{ width: "100%", position: { lg: "sticky" }, top: 16 }}>
+        <Stack spacing={1.5} sx={{ width: "100%", alignSelf: { lg: "stretch" } }}>
+          {showDocument ? <TableOfContents key={concept.path} markdown={concept.body} /> : null}
           <MetadataPanel concept={concept} onConvertToDeck={onConvertToDeck} />
           <LinksPanel title="Backlinks" empty="No backlinks yet.">
             {detail.backlinks.map((link) => (

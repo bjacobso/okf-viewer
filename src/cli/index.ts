@@ -47,6 +47,10 @@ Effect.runPromise(repositoryIndex.load).then(
   },
   (error) => {
     process.stderr.write(`${error.message}\n`);
+    const cause = (error as { cause?: unknown }).cause;
+    if (cause) {
+      process.stderr.write(`Cause: ${cause instanceof Error ? cause.message : String(cause)}\n`);
+    }
     process.exitCode = 1;
   }
 );

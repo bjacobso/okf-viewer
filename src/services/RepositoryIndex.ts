@@ -161,7 +161,7 @@ function parseConcept(
 ): Concept {
   const raw = fs.readFileSync(filePath, "utf8");
   const repoPath = fromRoot(root, filePath);
-  const { frontmatter, body } = parseFrontmatter(raw);
+  const { frontmatter, body, error: frontmatterError } = parseFrontmatter(raw);
   const headings = extractHeadings(body);
   const firstHeading = headings[0]?.text;
   const title = nonEmpty(frontmatter.title) ?? firstHeading ?? titleFromPath(repoPath);
@@ -184,6 +184,7 @@ function parseConcept(
     ...(bundle ? { bundle } : {}),
     isIndex: isIndexPath(repoPath),
     frontmatter,
+    ...(frontmatterError ? { frontmatterError } : {}),
     title,
     ...(nonEmpty(frontmatter.description) ? { description: nonEmpty(frontmatter.description) } : {}),
     tags: frontmatter.tags ?? [],
@@ -195,7 +196,7 @@ function parseConcept(
   };
 }
 
-function parseFrontmatter(raw: string): { frontmatter: Frontmatter; body: string } {
+function parseFrontmatter(raw: string): { frontmatter: Frontmatter; body: string; error?: string } {
   if (!raw.startsWith("---\n")) {
     return { frontmatter: {}, body: raw };
   }
@@ -207,9 +208,18 @@ function parseFrontmatter(raw: string): { frontmatter: Frontmatter; body: string
 
   const yamlText = raw.slice(4, end).trim();
   const bodyStart = raw.slice(end).startsWith("\n---\n") ? end + 5 : end + 4;
-  const parsed = yamlText.length > 0 ? YAML.parse(yamlText) : {};
-  const frontmatter = normalizeFrontmatter(parsed);
-  return { frontmatter, body: raw.slice(bodyStart).replace(/^\n/, "") };
+  const body = raw.slice(bodyStart).replace(/^\n/, "");
+
+  try {
+    const parsed = yamlText.length > 0 ? YAML.parse(yamlText) : {};
+    return { frontmatter: normalizeFrontmatter(parsed), body };
+  } catch (cause) {
+    return {
+      frontmatter: {},
+      body,
+      error: cause instanceof Error ? cause.message : "Invalid YAML frontmatter."
+    };
+  }
 }
 
 function normalizeFrontmatter(value: unknown): Frontmatter {
@@ -248,6 +258,16 @@ function validateConcepts(root: string, concepts: Array<Concept>): Array<Validat
   const conceptsByTitle = new Map<string, Array<Concept>>();
 
   for (const concept of concepts) {
+    if (concept.frontmatterError) {
+      findings.push({
+        severity: "error",
+        code: "invalid-frontmatter",
+        path: concept.path,
+        message: "Unable to parse YAML frontmatter.",
+        detail: `${concept.frontmatterError} Wrap values containing a colon in quotes, e.g. description: "Effect DSL: programs".`
+      });
+    }
+
     if (concept.bundle && !concept.isIndex) {
       if (!nonEmpty(concept.frontmatter.type)) {
         findings.push({

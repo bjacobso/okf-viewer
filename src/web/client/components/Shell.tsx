@@ -12,10 +12,13 @@ export function Shell({
   readonly children: ReactNode;
 }) {
   return (
-    <Box className="ExplorerShell" sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
-      <Box className="ExplorerWorkspace" sx={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
+    <Box
+      className="ExplorerShell"
+      sx={{ height: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}
+    >
+      <Box className="ExplorerWorkspace" sx={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1, minHeight: 0 }}>
         {header}
-        <Box className="ExplorerContent" sx={{ minWidth: 0, flex: 1, overflow: "auto" }}>
+        <Box className="ExplorerContent" sx={{ minWidth: 0, flex: 1, overflow: "auto", minHeight: 0 }}>
           {children}
         </Box>
       </Box>
