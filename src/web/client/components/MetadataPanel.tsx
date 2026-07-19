@@ -4,13 +4,12 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Link from "@mui/material/Link";
-import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 
 import type { Concept } from "../../../domain/schemas.js";
 
-export function MetadataPanel({
+export function MetadataContent({
   concept,
   onConvertToDeck
 }: {
@@ -18,47 +17,42 @@ export function MetadataPanel({
   readonly onConvertToDeck: (path: string) => Promise<void>;
 }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Stack spacing={1.25}>
-        <Typography variant="h3" fontSize={14}>
-          Metadata
+    <Stack spacing={1.25}>
+      <Meta label="Path" value={concept.path} />
+      <Meta
+        label="Edit"
+        value={
+          <Link href={concept.editorUrl} underline="hover">
+            Open in editor <OpenInNewIcon sx={{ fontSize: 13, verticalAlign: "text-bottom" }} />
+          </Link>
+        }
+      />
+      <Meta label="Type" value={concept.frontmatter.type ?? "index"} />
+      <Meta label="Status" value={concept.frontmatter.status ?? "unset"} />
+      <Box>
+        <Typography variant="caption" color="text.secondary" fontWeight={800}>
+          Tags
         </Typography>
-        <Meta label="Path" value={concept.path} />
-        <Meta
-          label="Edit"
-          value={
-            <Link href={concept.editorUrl} underline="hover">
-              Open in editor <OpenInNewIcon sx={{ fontSize: 13, verticalAlign: "text-bottom" }} />
-            </Link>
-          }
-        />
-        <Meta label="Type" value={concept.frontmatter.type ?? "index"} />
-        <Meta label="Status" value={concept.frontmatter.status ?? "unset"} />
-        <Box>
-          <Typography variant="caption" color="text.secondary" fontWeight={800}>
-            Tags
-          </Typography>
-          <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" mt={0.5}>
-            {concept.tags.length > 0 ? (
-              concept.tags.map((tag) => <Chip key={tag} label={tag} size="small" />)
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                none
-              </Typography>
-            )}
-          </Stack>
-        </Box>
-        {!concept.deck && !concept.isIndex ? (
-          <Button
-            variant="outlined"
-            startIcon={<AutoStoriesIcon />}
-            onClick={() => void onConvertToDeck(concept.path)}
-          >
-            Convert to deck
-          </Button>
-        ) : null}
-      </Stack>
-    </Paper>
+        <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" mt={0.5}>
+          {concept.tags.length > 0 ? (
+            concept.tags.map((tag) => <Chip key={tag} label={tag} size="small" />)
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              none
+            </Typography>
+          )}
+        </Stack>
+      </Box>
+      {!concept.deck && !concept.isIndex ? (
+        <Button
+          variant="outlined"
+          startIcon={<AutoStoriesIcon />}
+          onClick={() => void onConvertToDeck(concept.path)}
+        >
+          Convert to deck
+        </Button>
+      ) : null}
+    </Stack>
   );
 }
 
@@ -74,4 +68,3 @@ function Meta({ label, value }: { readonly label: string; readonly value: React.
     </Box>
   );
 }
-

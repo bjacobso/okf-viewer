@@ -1,5 +1,4 @@
 import ArticleIcon from "@mui/icons-material/Article";
-import Button from "@mui/material/Button";
 import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
@@ -14,8 +13,8 @@ import type { Concept, ConceptDetail, ValidationFinding } from "../../../domain/
 import type { ExplorerView } from "../state.js";
 import { breadcrumbs } from "../repoTree.js";
 import { Markdown } from "./Markdown.js";
-import { MetadataPanel } from "./MetadataPanel.js";
 import { SiblingNav } from "./SiblingNav.js";
+import { SidePanelTabs } from "./SidePanelTabs.js";
 import { TableOfContents } from "./TableOfContents.js";
 import { ValidationList } from "./ValidationView.js";
 
@@ -83,35 +82,15 @@ export function DocumentView({
           </Box>
         </Paper>
 
-        <Stack spacing={1.5} sx={{ width: "100%", alignSelf: { lg: "stretch" } }}>
-          {showDocument ? <TableOfContents key={concept.path} markdown={concept.body} /> : null}
-          <MetadataPanel concept={concept} onConvertToDeck={onConvertToDeck} />
-          <LinksPanel title="Backlinks" empty="No backlinks yet.">
-            {detail.backlinks.map((link) => (
-              <Button key={`${link.sourcePath}-${link.href}`} onClick={() => onSelect(link.sourcePath)}>
-                {link.sourceTitle}
-              </Button>
-            ))}
-          </LinksPanel>
-          <LinksPanel title="Links" empty="No document links.">
-            {concept.links
-              .filter((link) => link.kind !== "asset")
-              .map((link) =>
-                link.targetPath && link.kind === "local-doc" ? (
-                  <Button key={`${link.href}-${link.targetPath}`} onClick={() => onSelect(link.targetPath!)}>
-                    {link.label || link.href}
-                  </Button>
-                ) : (
-                  <Button key={link.href} href={link.href} target="_blank" rel="noreferrer">
-                    {link.label || link.href}
-                  </Button>
-                )
-              )}
-          </LinksPanel>
-          {detail.validation.length > 0 ? (
-            <ValidationList findings={detail.validation as ValidationFinding[]} onSelect={onSelect} />
-          ) : null}
-        </Stack>
+        <Box sx={{ width: "100%", alignSelf: { lg: "stretch" } }}>
+          <Stack spacing={1.5} sx={{ position: { lg: "sticky" }, top: 16 }}>
+            <SidePanelTabs detail={detail} onSelect={onSelect} onConvertToDeck={onConvertToDeck} />
+            {showDocument ? <TableOfContents key={concept.path} markdown={concept.body} /> : null}
+            {detail.validation.length > 0 ? (
+              <ValidationList findings={detail.validation as ValidationFinding[]} onSelect={onSelect} />
+            ) : null}
+          </Stack>
+        </Box>
       </Box>
     </Stack>
   );
@@ -148,33 +127,5 @@ function PathCrumbs({
         )
       )}
     </Breadcrumbs>
-  );
-}
-
-function LinksPanel({
-  title,
-  empty,
-  children
-}: {
-  readonly title: string;
-  readonly empty: string;
-  readonly children: React.ReactNode;
-}) {
-  const content = Array.isArray(children) ? children.filter(Boolean) : children;
-  const hasContent = Array.isArray(content) ? content.length > 0 : Boolean(content);
-
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="h3" fontSize={14} mb={1}>
-        {title}
-      </Typography>
-      {hasContent ? (
-        <Stack spacing={1}>{content}</Stack>
-      ) : (
-        <Typography color="text.secondary" variant="body2">
-          {empty}
-        </Typography>
-      )}
-    </Paper>
   );
 }

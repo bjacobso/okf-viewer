@@ -100,11 +100,6 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
       className="DocumentToc"
       sx={{
         display: { xs: "none", lg: "block" },
-        position: "sticky",
-        top: 16,
-        zIndex: 2,
-        maxHeight: "calc(100vh - 32px)",
-        bgcolor: "background.paper",
         overflow: "hidden"
       }}
     >
