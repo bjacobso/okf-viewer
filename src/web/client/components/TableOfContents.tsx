@@ -9,6 +9,8 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useEffect, useMemo, useState } from "react";
 
+import { useWindowSize } from "../hooks.js";
+import { useScrollContainer } from "../scroll.js";
 import { extractHeadings } from "../toc.js";
 
 const ACTIVE_OFFSET = 120;
@@ -19,9 +21,13 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
   const minDepth = useMemo(() => headings.reduce((min, heading) => Math.min(min, heading.depth), 6), [headings]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  const scroll = useScrollContainer();
+  // Recompute active heading when the window resizes (headings reflow).
+  const windowSize = useWindowSize();
 
   useEffect(() => {
-    if (headings.length < 2) {
+    const container = scroll?.element.current;
+    if (headings.length < 2 || !container) {
       return;
     }
     const readElements = () =>
@@ -29,12 +35,9 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
         .map((heading) => document.getElementById(heading.id))
         .filter((element): element is HTMLElement => element !== null);
 
-    const initial = readElements();
-    if (initial.length === 0) {
+    if (readElements().length === 0) {
       return;
     }
-    const scroller = scrollParentOf(initial[0]!);
-    const target: HTMLElement | Window = isWindowScroller(scroller) ? window : scroller;
 
     let frame = 0;
     const update = () => {
@@ -51,28 +54,26 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
           break;
         }
       }
-      if (isAtBottom(scroller)) {
+      if (container.scrollTop + container.clientHeight >= container.scrollHeight - 2) {
         current = elements[elements.length - 1]!.id;
       }
       setActiveId(current);
     };
     const onScroll = () => {
       if (frame === 0) {
-        frame = window.requestAnimationFrame(update);
+        frame = requestAnimationFrame(update);
       }
     };
 
     update();
-    target.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    const unsubscribe = scroll!.subscribe(onScroll);
     return () => {
       if (frame !== 0) {
-        window.cancelAnimationFrame(frame);
+        cancelAnimationFrame(frame);
       }
-      target.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      unsubscribe();
     };
-  }, [headings]);
+  }, [headings, scroll, windowSize]);
 
   if (headings.length < 2) {
     return null;
@@ -80,17 +81,13 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
 
   const goTo = (id: string) => {
     const element = document.getElementById(id);
-    if (!element) {
+    const container = scroll?.element.current;
+    if (!element || !container) {
       return;
     }
-    const scroller = scrollParentOf(element);
-    if (isWindowScroller(scroller)) {
-      const top = element.getBoundingClientRect().top + window.scrollY - SCROLL_MARGIN;
-      window.scrollTo({ top, behavior: "smooth" });
-    } else {
-      const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - SCROLL_MARGIN;
-      scroller.scrollTo({ top, behavior: "smooth" });
-    }
+    const top =
+      element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - SCROLL_MARGIN;
+    container.scrollTo({ top, behavior: "smooth" });
     setActiveId(id);
   };
 
@@ -168,28 +165,4 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
       </Collapse>
     </Paper>
   );
-}
-
-function scrollParentOf(element: HTMLElement): HTMLElement {
-  let node = element.parentElement;
-  while (node) {
-    const overflowY = getComputedStyle(node).overflowY;
-    if (/(auto|scroll|overlay)/.test(overflowY) && node.scrollHeight > node.clientHeight) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
-}
-
-function isWindowScroller(scroller: HTMLElement): boolean {
-  return scroller === document.scrollingElement || scroller === document.documentElement || scroller === document.body;
-}
-
-function isAtBottom(scroller: HTMLElement): boolean {
-  if (isWindowScroller(scroller)) {
-    const doc = document.scrollingElement ?? document.documentElement;
-    return window.scrollY + window.innerHeight >= doc.scrollHeight - 2;
-  }
-  return scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
 }

@@ -11,6 +11,7 @@ import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { Concept, Slide } from "../../../domain/schemas.js";
 import { Markdown } from "./Markdown.js";
@@ -27,33 +28,16 @@ export function SlidesView({
   readonly onSelect: (path: string) => void;
 }) {
   const deck = concept.deck;
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [noteStep, setNoteStep] = useState(0);
 
+  // Focus the deck container on mount so arrow/space navigation works without a
+  // click; keyboard handling then lives on the container's onKeyDown prop.
   useEffect(() => {
-    const listener = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
-        return;
-      }
-      if ((event.key === " " || event.key === "Enter") && (deck?.slides[slideIndex]?.noteSections.length ?? 0) > 1) {
-        event.preventDefault();
-        setNoteStep((value) => clamp(value + 1, 0, (deck?.slides[slideIndex]?.noteSections.length ?? 1) - 1));
-        return;
-      }
-      if (event.key === "ArrowRight" || event.key === "PageDown") {
-        onSlideChange(clamp(slideIndex + 1, 0, (deck?.slides.length ?? 1) - 1));
-      }
-      if (event.key === "ArrowLeft" || event.key === "PageUp") {
-        onSlideChange(clamp(slideIndex - 1, 0, (deck?.slides.length ?? 1) - 1));
-      }
-      if (event.key === "Escape" && isTheaterMode) {
-        setIsTheaterMode(false);
-      }
-    };
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [deck?.slides, deck?.slides.length, isTheaterMode, onSlideChange, slideIndex]);
+    rootRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     setNoteStep(0);
@@ -88,13 +72,38 @@ export function SlidesView({
       ? "min(100%, calc((100vh - 112px) * 4 / 3))"
       : "min(100%, calc((100vh - 112px) * 16 / 9))";
 
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+      return;
+    }
+    const noteCount = slide.noteSections.length;
+    if ((event.key === " " || event.key === "Enter") && noteCount > 1) {
+      event.preventDefault();
+      setNoteStep((value) => clamp(value + 1, 0, noteCount - 1));
+      return;
+    }
+    if (event.key === "ArrowRight" || event.key === "PageDown") {
+      onSlideChange(clamp(selectedIndex + 1, 0, deck.slides.length - 1));
+    }
+    if (event.key === "ArrowLeft" || event.key === "PageUp") {
+      onSlideChange(clamp(selectedIndex - 1, 0, deck.slides.length - 1));
+    }
+    if (event.key === "Escape" && isTheaterMode) {
+      setIsTheaterMode(false);
+    }
+  };
+
   return (
     <Stack
+      ref={rootRef}
       className={isTheaterMode ? "SlidesView SlidesViewTheater" : "SlidesView"}
       spacing={2}
-      {...(isTheaterMode
-        ? {
-            sx: {
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      sx={{
+        outline: "none",
+        ...(isTheaterMode
+          ? {
               position: "fixed",
               inset: 0,
               zIndex: (theme) => theme.zIndex.modal + 1,
@@ -103,8 +112,8 @@ export function SlidesView({
               p: { xs: 1.5, md: 2.5 },
               overflow: "hidden"
             }
-          }
-        : {})}
+          : {})
+      }}
     >
       <Stack className="SlideToolbar" direction="row" justifyContent="space-between" alignItems="center">
         <Stack direction="row" spacing={1.5} alignItems="baseline">

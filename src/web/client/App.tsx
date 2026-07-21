@@ -1,6 +1,6 @@
 import Alert from "@mui/material/Alert";
 import Stack from "@mui/material/Stack";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { ConceptDetail, RepoIndex } from "../../domain/schemas.js";
 import { ExplorerClient } from "./api.js";
@@ -10,7 +10,7 @@ import { Header } from "./components/Header.js";
 import { LoadingShell, Shell } from "./components/Shell.js";
 import { conceptByPath, normalizePath, siblingConcepts } from "./repoTree.js";
 import type { ExplorerView } from "./state.js";
-import { readHashState, writeHashState } from "./state.js";
+import { hashSnapshot, readHashState, subscribeHash, writeHashState } from "./state.js";
 
 type RuntimeStatus = Awaited<ReturnType<typeof ExplorerClient.status>>;
 
@@ -60,31 +60,25 @@ export function App() {
     []
   );
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const hash = readHashState();
-        const nextIndex = await loadIndex();
-        await loadPath(nextIndex, hash.path ?? "", hash.view, hash.slide);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Unable to load explorer");
-      }
-    })();
-  }, [loadIndex, loadPath]);
+  const hash = useSyncExternalStore(subscribeHash, hashSnapshot, () => "");
 
   useEffect(() => {
-    const onHashChange = () => {
-      if (!repoIndex) {
-        return;
-      }
-      const hash = readHashState();
-      void loadPath(repoIndex, hash.path ?? "", hash.view, hash.slide).catch((cause) => {
-        setError(cause instanceof Error ? cause.message : "Unable to load path");
-      });
-    };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, [loadPath, repoIndex]);
+    void loadIndex().catch((cause) => {
+      setError(cause instanceof Error ? cause.message : "Unable to load explorer");
+    });
+  }, [loadIndex]);
+
+  // Load the path for the current hash: once the index is ready (initial load)
+  // and again whenever the hash changes externally (back/forward, manual edit).
+  useEffect(() => {
+    if (!repoIndex) {
+      return;
+    }
+    const next = readHashState();
+    void loadPath(repoIndex, next.path ?? "", next.view, next.slide).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : "Unable to load path");
+    });
+  }, [hash, loadPath, repoIndex]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {

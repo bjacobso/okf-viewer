@@ -40,3 +40,16 @@ export function writeHashState(next: {
 function isExplorerView(value: string | null): value is ExplorerView {
   return value === "document" || value === "slides";
 }
+
+// External store for the URL hash, consumed via useSyncExternalStore. This is the
+// one sanctioned place the hashchange subscription lives; components stay declarative.
+export function subscribeHash(onChange: () => void): () => void {
+  window.addEventListener("hashchange", onChange);
+  return () => {
+    window.removeEventListener("hashchange", onChange);
+  };
+}
+
+export function hashSnapshot(): string {
+  return window.location.hash;
+}
