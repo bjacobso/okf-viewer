@@ -23,6 +23,7 @@ export function App() {
   const [selectedDetail, setSelectedDetail] = useState<ConceptDetail | null>(null);
   const [activeView, setActiveView] = useState<ExplorerView>("document");
   const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
+  const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigationSequence = useRef(0);
   const activeLocation = useRef(window.location.href);
@@ -43,6 +44,7 @@ export function App() {
       path: string | null,
       view: ExplorerView,
       slide: number,
+      theater: boolean,
       historyUpdate: "push" | "replace" = "replace"
     ) => {
       const navigation = ++navigationSequence.current;
@@ -54,7 +56,11 @@ export function App() {
         setSelectedDetail(null);
         setActiveView("document");
         setSelectedSlideIndex(0);
-        writeHashState({ path: normalized, view: "document", slide: 0 }, historyUpdate);
+        setIsTheaterMode(false);
+        writeHashState(
+          { path: normalized, view: "document", slide: 0, theater: false },
+          historyUpdate
+        );
         activeLocation.current = window.location.href;
         return;
       }
@@ -67,12 +73,17 @@ export function App() {
       const nextView = view === "slides" && detail.concept.deck ? "slides" : "document";
       const lastSlide = Math.max(0, (detail.concept.deck?.slides.length ?? 1) - 1);
       const nextSlide = nextView === "slides" ? Math.min(Math.max(0, slide), lastSlide) : 0;
+      const nextTheater = nextView === "slides" && theater;
 
       setSelectedPath(concept.path);
       setSelectedDetail(detail);
       setActiveView(nextView);
       setSelectedSlideIndex(nextSlide);
-      writeHashState({ path: concept.path, view: nextView, slide: nextSlide }, historyUpdate);
+      setIsTheaterMode(nextTheater);
+      writeHashState(
+        { path: concept.path, view: nextView, slide: nextSlide, theater: nextTheater },
+        historyUpdate
+      );
       activeLocation.current = window.location.href;
     },
     []
@@ -83,7 +94,7 @@ export function App() {
       try {
         const hash = readHashState();
         const nextIndex = await loadIndex();
-        await loadPath(nextIndex, hash.path ?? "", hash.view, hash.slide);
+        await loadPath(nextIndex, hash.path ?? "", hash.view, hash.slide, hash.theater);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Unable to load explorer");
       }
@@ -101,7 +112,14 @@ export function App() {
 
       activeLocation.current = window.location.href;
       const hash = readHashState();
-      void loadPath(repoIndex, hash.path ?? "", hash.view, hash.slide, "replace").catch((cause) => {
+      void loadPath(
+        repoIndex,
+        hash.path ?? "",
+        hash.view,
+        hash.slide,
+        hash.theater,
+        "replace"
+      ).catch((cause) => {
         setError(cause instanceof Error ? cause.message : "Unable to load path");
       });
     };
@@ -119,7 +137,13 @@ export function App() {
         .then(async (nextStatus) => {
           if (status && nextStatus.lastUpdated !== status.lastUpdated) {
             const nextIndex = await loadIndex();
-            await loadPath(nextIndex, selectedPath, activeView, selectedSlideIndex);
+            await loadPath(
+              nextIndex,
+              selectedPath,
+              activeView,
+              selectedSlideIndex,
+              isTheaterMode
+            );
           } else {
             setStatus(nextStatus);
           }
@@ -127,14 +151,14 @@ export function App() {
         .catch(() => undefined);
     }, 3000);
     return () => window.clearInterval(interval);
-  }, [activeView, loadIndex, loadPath, selectedPath, selectedSlideIndex, status]);
+  }, [activeView, isTheaterMode, loadIndex, loadPath, selectedPath, selectedSlideIndex, status]);
 
   const selectPath = useCallback(
     (path: string, view: ExplorerView = "document", slide = 0) => {
       if (!repoIndex) {
         return;
       }
-      void loadPath(repoIndex, path, view, slide, "push").catch((cause) => {
+      void loadPath(repoIndex, path, view, slide, false, "push").catch((cause) => {
         setError(cause instanceof Error ? cause.message : "Unable to load path");
       });
     },
@@ -151,7 +175,8 @@ export function App() {
       const slide = nextView === "slides" ? selectedSlideIndex : 0;
       setActiveView(nextView);
       setSelectedSlideIndex(slide);
-      writeHashState({ path: concept.path, view: nextView, slide }, "push");
+      setIsTheaterMode(false);
+      writeHashState({ path: concept.path, view: nextView, slide, theater: false }, "push");
       activeLocation.current = window.location.href;
     },
     [selectedDetail, selectedSlideIndex]
@@ -163,17 +188,46 @@ export function App() {
         return;
       }
       setSelectedSlideIndex(slide);
-      writeHashState({ path: selectedDetail.concept.path, view: "slides", slide }, "push");
+      writeHashState(
+        {
+          path: selectedDetail.concept.path,
+          view: "slides",
+          slide,
+          theater: isTheaterMode
+        },
+        "push"
+      );
       activeLocation.current = window.location.href;
     },
-    [selectedDetail]
+    [isTheaterMode, selectedDetail]
+  );
+
+  const changeTheaterMode = useCallback(
+    (theater: boolean) => {
+      if (!selectedDetail?.concept.deck) {
+        return;
+      }
+      setActiveView("slides");
+      setIsTheaterMode(theater);
+      writeHashState(
+        {
+          path: selectedDetail.concept.path,
+          view: "slides",
+          slide: selectedSlideIndex,
+          theater
+        },
+        "push"
+      );
+      activeLocation.current = window.location.href;
+    },
+    [selectedDetail, selectedSlideIndex]
   );
 
   const convertToDeck = useCallback(
     async (path: string) => {
       const converted = await ExplorerClient.convertToDeck(path);
       const nextIndex = await loadIndex();
-      await loadPath(nextIndex, converted.path, "slides", 0, "push");
+      await loadPath(nextIndex, converted.path, "slides", 0, false, "push");
     },
     [loadIndex, loadPath]
   );
@@ -193,14 +247,16 @@ export function App() {
         siblings={siblingConcepts(repoIndex, selectedDetail.concept.path)}
         contentView={activeView}
         slideIndex={selectedSlideIndex}
+        theaterMode={isTheaterMode}
         onSelect={selectPath}
         onContentViewChange={changeView}
         onSlideChange={changeSlide}
+        onTheaterModeChange={changeTheaterMode}
         onConvertToDeck={convertToDeck}
         canEdit={authentication.canEdit}
       />
     );
-  }, [activeView, authentication.canEdit, changeSlide, changeView, convertToDeck, repoIndex, selectPath, selectedDetail, selectedPath, selectedSlideIndex]);
+  }, [activeView, authentication.canEdit, changeSlide, changeTheaterMode, changeView, convertToDeck, isTheaterMode, repoIndex, selectPath, selectedDetail, selectedPath, selectedSlideIndex]);
 
   if (error) {
     return (
