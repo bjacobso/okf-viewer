@@ -2,7 +2,6 @@ import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
 import Alert from "@mui/material/Alert";
 import Link from "@mui/material/Link";
-import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -235,11 +234,7 @@ function markdownComponents(
     code: ({ className, children }) => renderCode(className, children, slide),
     blockquote: ({ children }) => <Box component="blockquote">{children}</Box>,
     table: ({ children }) => (
-      <TableContainer
-        component={Paper}
-        variant="outlined"
-        sx={{ my: 2, display: "inline-block", width: "auto", maxWidth: "100%" }}
-      >
+      <TableContainer sx={{ my: 2, display: "inline-block", width: "auto", maxWidth: "100%" }}>
         <Table
           size="small"
           sx={(theme) => ({
