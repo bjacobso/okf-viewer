@@ -1,23 +1,18 @@
 import { createTheme } from "@mui/material/styles";
 import type { Theme } from "@mui/material/styles";
 
-/** The concrete palette a theme resolves to. */
-export type ResolvedMode = "light" | "dark";
+/** The concrete palette mode a theme resolves to. */
+export type Mode = "light" | "dark";
 
-/** Identifier of a named theme in the registry. */
-export type ThemeId =
-  | "github-light"
-  | "github-dark"
-  | "solarized-light"
-  | "solarized-dark"
-  | "dracula";
+/** User-facing mode preference. "system" follows the OS. */
+export type ModePreference = "system" | Mode;
 
-/** User-facing preference. "system" follows the OS between the GitHub defaults. */
-export type ThemePreference = "system" | ThemeId;
+/** Identifier of a palette family in the registry. */
+export type PaletteId = "github" | "solarized" | "dracula";
 
 /**
  * The palette portion of a theme — the object shape passed to createTheme's
- * `palette`, minus `mode` (which comes from the theme's intrinsic mode).
+ * `palette`, minus `mode` (which comes from the resolved mode).
  */
 export interface ThemePalette {
   readonly background: { readonly default: string; readonly paper: string };
@@ -29,22 +24,22 @@ export interface ThemePalette {
   readonly success: { readonly main: string };
 }
 
-/** A self-contained named palette with an intrinsic light/dark mode. */
-export interface ThemeDefinition {
-  readonly id: ThemeId;
+/** A palette family defining both a light and a dark variant. */
+export interface PaletteFamily {
+  readonly id: PaletteId;
   readonly label: string;
-  readonly mode: ResolvedMode;
-  readonly palette: ThemePalette;
+  readonly light: ThemePalette;
+  readonly dark: ThemePalette;
 }
 
 // The registry, in menu order. GitHub Primer palettes lead so the viewer reads
-// like a rendered GitHub page; the rest are self-contained alternatives.
-export const THEMES: ReadonlyArray<ThemeDefinition> = [
+// like a rendered GitHub page; the rest are self-contained alternatives. Each
+// family carries both a light and a dark variant so mode × palette composes.
+export const PALETTES: ReadonlyArray<PaletteFamily> = [
   {
-    id: "github-light",
-    label: "GitHub Light",
-    mode: "light",
-    palette: {
+    id: "github",
+    label: "GitHub",
+    light: {
       background: { default: "#ffffff", paper: "#ffffff" },
       primary: { main: "#0969da" },
       text: { primary: "#1f2328", secondary: "#59636e" },
@@ -52,13 +47,8 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
       warning: { main: "#9a6700", light: "#fff8c5" },
       error: { main: "#cf222e", light: "#ffebe9" },
       success: { main: "#1a7f37" }
-    }
-  },
-  {
-    id: "github-dark",
-    label: "GitHub Dark",
-    mode: "dark",
-    palette: {
+    },
+    dark: {
       background: { default: "#0d1117", paper: "#0d1117" },
       primary: { main: "#2f81f7" },
       text: { primary: "#e6edf3", secondary: "#7d8590" },
@@ -69,10 +59,9 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     }
   },
   {
-    id: "solarized-light",
-    label: "Solarized Light",
-    mode: "light",
-    palette: {
+    id: "solarized",
+    label: "Solarized",
+    light: {
       background: { default: "#fdf6e3", paper: "#fdf6e3" },
       primary: { main: "#268bd2" },
       text: { primary: "#586e75", secondary: "#657b83" },
@@ -80,13 +69,8 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
       warning: { main: "#b58900", light: "#faf3d6" },
       error: { main: "#dc322f", light: "#fbe3e0" },
       success: { main: "#859900" }
-    }
-  },
-  {
-    id: "solarized-dark",
-    label: "Solarized Dark",
-    mode: "dark",
-    palette: {
+    },
+    dark: {
       background: { default: "#002b36", paper: "#073642" },
       primary: { main: "#268bd2" },
       text: { primary: "#93a1a1", secondary: "#839496" },
@@ -99,8 +83,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
   {
     id: "dracula",
     label: "Dracula",
-    mode: "dark",
-    palette: {
+    light: {
+      background: { default: "#fffbeb", paper: "#fffbeb" },
+      primary: { main: "#644ac9" },
+      text: { primary: "#1f1f1f", secondary: "#635d46" },
+      divider: "#e8e4d0",
+      warning: { main: "#a34d14", light: "#f6ecd0" },
+      error: { main: "#cb3a2a", light: "#f6ddd8" },
+      success: { main: "#14710a" }
+    },
+    dark: {
       background: { default: "#282a36", paper: "#282a36" },
       primary: { main: "#bd93f9" },
       text: { primary: "#f8f8f2", secondary: "#6272a4" },
@@ -112,30 +104,27 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
   }
 ];
 
-/** The theme "Sync with system" resolves to when the OS is in light mode. */
-export const DEFAULT_LIGHT_THEME: ThemeId = "github-light";
-/** The theme "Sync with system" resolves to when the OS is in dark mode. */
-export const DEFAULT_DARK_THEME: ThemeId = "github-dark";
+/** The palette family "system" resolves to by default. */
+export const DEFAULT_PALETTE: PaletteId = "github";
 
-/** Look up a theme definition by id, falling back to github-light if unknown. */
-export function themeById(id: ThemeId): ThemeDefinition {
-  const found = THEMES.find((theme) => theme.id === id);
+/** Look up a palette family by id, falling back to github if unknown. */
+export function paletteById(id: PaletteId): PaletteFamily {
+  const found = PALETTES.find((family) => family.id === id);
   if (found) {
     return found;
   }
-  const fallback = THEMES.find((theme) => theme.id === DEFAULT_LIGHT_THEME);
+  const fallback = PALETTES.find((family) => family.id === DEFAULT_PALETTE);
   if (!fallback) {
-    throw new Error("theme registry is missing the default light theme");
+    throw new Error("palette registry is missing the default palette");
   }
   return fallback;
 }
 
-export function createExplorerTheme(id: ThemeId): Theme {
-  const def = themeById(id);
+export function createExplorerTheme(paletteId: PaletteId, mode: Mode): Theme {
   return createTheme({
     palette: {
-      mode: def.mode,
-      ...def.palette
+      mode,
+      ...paletteById(paletteId)[mode]
     },
     shape: {
       borderRadius: 6

@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 
 import type { RepoIndex, SearchResult } from "../../../domain/schemas.js";
 import { ExplorerClient } from "../api.js";
-import { ThemeSelector } from "./ThemeSelector.js";
+import { ModeSelector } from "./ModeSelector.js";
+import { PaletteSelector } from "./PaletteSelector.js";
 
 export function Header({
   index,
@@ -82,7 +83,8 @@ export function Header({
       </Stack>
 
       <Stack direction="row" spacing={1.25} alignItems="center">
-        <ThemeSelector />
+        <ModeSelector />
+        <PaletteSelector />
         <Chip label={`${index.concepts.length} docs`} size="small" variant="outlined" />
         <Box sx={{ position: "relative", width: { xs: "100%", sm: 360 } }}>
           <TextField

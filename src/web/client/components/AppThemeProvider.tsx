@@ -4,27 +4,25 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 
 import { useSystemColorScheme } from "../hooks.js";
-import {
-  DEFAULT_DARK_THEME,
-  DEFAULT_LIGHT_THEME,
-  THEMES,
-  createExplorerTheme,
-  themeById
-} from "../theme.js";
-import type { ResolvedMode, ThemeId, ThemePreference } from "../theme.js";
+import { DEFAULT_PALETTE, PALETTES, createExplorerTheme } from "../theme.js";
+import type { Mode, ModePreference, PaletteId } from "../theme.js";
 
-const STORAGE_KEY = "okf-viewer:theme";
+const MODE_STORAGE_KEY = "okf-viewer:mode";
+const PALETTE_STORAGE_KEY = "okf-viewer:palette";
+// Superseded key from the whole-theme-selector era, migrated on first read.
+const LEGACY_THEME_KEY = "okf-viewer:theme";
 // Superseded key from the light/dark/system era, migrated on first read.
-const LEGACY_STORAGE_KEY = "okf-viewer:color-mode";
+const LEGACY_COLOR_MODE_KEY = "okf-viewer:color-mode";
 
 interface ThemePreferenceContextValue {
-  /** The stored preference, including "system". */
-  readonly preference: ThemePreference;
-  /** The concrete theme currently applied. */
-  readonly themeId: ThemeId;
+  /** The stored mode preference, including "system". */
+  readonly mode: ModePreference;
+  /** The stored palette family. */
+  readonly paletteId: PaletteId;
   /** The concrete palette mode currently applied. */
-  readonly resolvedMode: ResolvedMode;
-  readonly setPreference: (preference: ThemePreference) => void;
+  readonly resolvedMode: Mode;
+  readonly setMode: (mode: ModePreference) => void;
+  readonly setPalette: (paletteId: PaletteId) => void;
 }
 
 const ThemePreferenceContext = createContext<ThemePreferenceContextValue | null>(null);
@@ -38,61 +36,89 @@ export function useThemePreference(): ThemePreferenceContextValue {
   return value;
 }
 
-function isThemeId(value: string): value is ThemeId {
-  return THEMES.some((theme) => theme.id === value);
+function isMode(value: string): value is Mode {
+  return value === "light" || value === "dark";
 }
 
-function isPreference(value: string): value is ThemePreference {
-  return value === "system" || isThemeId(value);
+function isModePreference(value: string): value is ModePreference {
+  return value === "system" || isMode(value);
 }
 
-function readStoredPreference(): ThemePreference {
+function isPaletteId(value: string): value is PaletteId {
+  return PALETTES.some((family) => family.id === value);
+}
+
+// The R1 whole-theme ids, mapped to their (mode, palette) decomposition.
+const LEGACY_THEME_MAP: Record<string, { mode: ModePreference; paletteId: PaletteId }> = {
+  system: { mode: "system", paletteId: "github" },
+  "github-light": { mode: "light", paletteId: "github" },
+  "github-dark": { mode: "dark", paletteId: "github" },
+  "solarized-light": { mode: "light", paletteId: "solarized" },
+  "solarized-dark": { mode: "dark", paletteId: "solarized" },
+  dracula: { mode: "dark", paletteId: "dracula" }
+};
+
+function readStoredPreference(): { mode: ModePreference; paletteId: PaletteId } {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored !== null && isPreference(stored)) {
-      return stored;
+    const storedMode = window.localStorage.getItem(MODE_STORAGE_KEY);
+    const storedPalette = window.localStorage.getItem(PALETTE_STORAGE_KEY);
+    // Honor the new keys once either is present.
+    if (storedMode !== null || storedPalette !== null) {
+      return {
+        mode: storedMode !== null && isModePreference(storedMode) ? storedMode : "system",
+        paletteId:
+          storedPalette !== null && isPaletteId(storedPalette) ? storedPalette : DEFAULT_PALETTE
+      };
     }
-    // Migrate the legacy light/dark/system key when the new one is absent.
-    if (stored === null) {
-      const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (legacy === "light") {
-        return DEFAULT_LIGHT_THEME;
+    // Migrate the whole-theme key when the new ones are absent.
+    const legacyTheme = window.localStorage.getItem(LEGACY_THEME_KEY);
+    if (legacyTheme !== null) {
+      const mapped = LEGACY_THEME_MAP[legacyTheme];
+      if (mapped) {
+        return mapped;
       }
-      if (legacy === "dark") {
-        return DEFAULT_DARK_THEME;
-      }
-      if (legacy === "system") {
-        return "system";
-      }
+    }
+    // Fall back to the older light/dark/system key.
+    const legacyColorMode = window.localStorage.getItem(LEGACY_COLOR_MODE_KEY);
+    if (legacyColorMode !== null && isModePreference(legacyColorMode)) {
+      return { mode: legacyColorMode, paletteId: DEFAULT_PALETTE };
     }
   } catch {
     // Ignore storage access errors (private mode, disabled storage).
   }
-  return "system";
+  return { mode: "system", paletteId: DEFAULT_PALETTE };
 }
 
 export function AppThemeProvider({ children }: { readonly children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference);
+  const [initial] = useState(readStoredPreference);
+  const [mode, setModeState] = useState<ModePreference>(initial.mode);
+  const [paletteId, setPaletteState] = useState<PaletteId>(initial.paletteId);
   const systemMode = useSystemColorScheme();
 
-  const themeId: ThemeId =
-    preference === "system"
-      ? systemMode === "dark"
-        ? DEFAULT_DARK_THEME
-        : DEFAULT_LIGHT_THEME
-      : preference;
-  const resolvedMode: ResolvedMode = themeById(themeId).mode;
+  const resolvedMode: Mode = mode === "system" ? systemMode : mode;
 
-  const setPreference = useCallback((next: ThemePreference) => {
-    setPreferenceState(next);
+  const setMode = useCallback((next: ModePreference) => {
+    setModeState(next);
     try {
-      window.localStorage.setItem(STORAGE_KEY, next);
+      window.localStorage.setItem(MODE_STORAGE_KEY, next);
     } catch {
       // Ignore storage access errors.
     }
   }, []);
 
-  const theme = useMemo(() => createExplorerTheme(themeId), [themeId]);
+  const setPalette = useCallback((next: PaletteId) => {
+    setPaletteState(next);
+    try {
+      window.localStorage.setItem(PALETTE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, []);
+
+  const theme = useMemo(
+    () => createExplorerTheme(paletteId, resolvedMode),
+    [paletteId, resolvedMode]
+  );
 
   // Keep native form controls and scrollbars in step with the active palette.
   useEffect(() => {
@@ -100,8 +126,8 @@ export function AppThemeProvider({ children }: { readonly children: ReactNode })
   }, [resolvedMode]);
 
   const contextValue = useMemo<ThemePreferenceContextValue>(
-    () => ({ preference, themeId, resolvedMode, setPreference }),
-    [preference, themeId, resolvedMode, setPreference]
+    () => ({ mode, paletteId, resolvedMode, setMode, setPalette }),
+    [mode, paletteId, resolvedMode, setMode, setPalette]
   );
 
   return (
