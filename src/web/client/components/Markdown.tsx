@@ -91,7 +91,7 @@ const GITHUB_SX = {
   color: "text.primary",
   fontSize: 16,
   lineHeight: 1.6,
-  wordBreak: "break-word",
+  overflowWrap: "break-word",
   "& > :first-child": { mt: 0 },
   "& > :last-child": { mb: 0 },
   "& p, & blockquote, & ul, & ol, & dl, & table, & pre": { mt: 0, mb: 2 },
