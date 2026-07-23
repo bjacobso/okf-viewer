@@ -21,3 +21,24 @@ function sizeSnapshot(): string {
 export function useWindowSize(): string {
   return useSyncExternalStore(subscribeResize, sizeSnapshot, () => "0x0");
 }
+
+const darkSchemeQuery = "(prefers-color-scheme: dark)";
+
+// External store for the OS color-scheme preference, consumed via
+// useSyncExternalStore — the sanctioned home for the media-query subscription.
+function subscribeColorScheme(onChange: () => void): () => void {
+  const media = window.matchMedia(darkSchemeQuery);
+  media.addEventListener("change", onChange);
+  return () => {
+    media.removeEventListener("change", onChange);
+  };
+}
+
+function colorSchemeSnapshot(): "light" | "dark" {
+  return window.matchMedia(darkSchemeQuery).matches ? "dark" : "light";
+}
+
+/** Returns the OS `prefers-color-scheme`, updating reactively when it changes. */
+export function useSystemColorScheme(): "light" | "dark" {
+  return useSyncExternalStore(subscribeColorScheme, colorSchemeSnapshot, () => "light");
+}

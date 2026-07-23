@@ -1,10 +1,8 @@
-import CssBaseline from "@mui/material/CssBaseline";
-import { ThemeProvider } from "@mui/material/styles";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.js";
-import { explorerTheme } from "./theme.js";
+import { AppThemeProvider } from "./components/AppThemeProvider.js";
 import "./styles/print.css";
 
 const root = document.getElementById("root");
@@ -14,9 +12,8 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <ThemeProvider theme={explorerTheme}>
-      <CssBaseline />
+    <AppThemeProvider>
       <App />
-    </ThemeProvider>
+    </AppThemeProvider>
   </StrictMode>
 );

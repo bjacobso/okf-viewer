@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 
 import type { RepoIndex, SearchResult } from "../../../domain/schemas.js";
 import { ExplorerClient } from "../api.js";
+import { ThemeSelector } from "./ThemeSelector.js";
 
 export function Header({
   index,
@@ -62,10 +63,9 @@ export function Header({
             placeItems: "center",
             width: 36,
             height: 36,
-            border: 1,
-            borderColor: "divider",
-            bgcolor: "#e8f1eb",
-            color: "primary.main",
+            borderRadius: 1,
+            bgcolor: "#24292f",
+            color: "#ffffff",
             fontWeight: 900
           }}
         >
@@ -82,6 +82,7 @@ export function Header({
       </Stack>
 
       <Stack direction="row" spacing={1.25} alignItems="center">
+        <ThemeSelector />
         <Chip label={`${index.concepts.length} docs`} size="small" variant="outlined" />
         <Box sx={{ position: "relative", width: { xs: "100%", sm: 360 } }}>
           <TextField

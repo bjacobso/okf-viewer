@@ -64,7 +64,7 @@ export function Sidebar({
         flexShrink: 0,
         borderRight: 1,
         borderColor: "divider",
-        bgcolor: "#fbfbf8",
+        bgcolor: "#f6f8fa",
         p: 2,
         overflow: "auto"
       }}
@@ -77,10 +77,9 @@ export function Sidebar({
               placeItems: "center",
               width: 44,
               height: 44,
-              border: 1,
-              borderColor: "#b8c0b0",
-              bgcolor: "#e1efe9",
-              color: "primary.main",
+              borderRadius: 1,
+              bgcolor: "#24292f",
+              color: "#ffffff",
               fontWeight: 800
           }}
         >
