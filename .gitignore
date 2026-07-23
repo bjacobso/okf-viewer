@@ -4,3 +4,4 @@ coverage/
 .DS_Store
 .okf-viewer-index.json
 .explorer-index.json
+.okf-viewer-auth*.json

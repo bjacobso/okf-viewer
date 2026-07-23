@@ -9,6 +9,7 @@ describe("public examples", () => {
   it("indexes the basic sample bundle without validation findings", async () => {
     const index = await Effect.runPromise(makeRepositoryIndex(path.resolve("examples/basic")).load);
 
+    expect(index.title).toBe("OKF Viewer Examples");
     expect(index.bundles).toEqual([
       expect.objectContaining({
         name: "okf-guide",

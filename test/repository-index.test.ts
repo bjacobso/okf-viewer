@@ -85,6 +85,25 @@ afterEach(() => {
 });
 
 describe("RepositoryIndex", () => {
+  it("uses the root index title as the repository title", async () => {
+    write(
+      "index.md",
+      ["---", "type: Collection", "title: Project Knowledge", "---", "", "# Other heading"].join("\n")
+    );
+
+    const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
+
+    expect(index.title).toBe("Project Knowledge");
+  });
+
+  it("falls back to the root README title", async () => {
+    write("README.md", "# Project README\n");
+
+    const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
+
+    expect(index.title).toBe("Project README");
+  });
+
   it("discovers top-level OKF bundles and parsed concepts", async () => {
     const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
 

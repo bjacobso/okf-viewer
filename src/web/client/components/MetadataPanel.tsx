@@ -12,10 +12,12 @@ import type { Concept } from "../../../domain/schemas.js";
 
 export function MetadataPanel({
   concept,
-  onConvertToDeck
+  onConvertToDeck,
+  canEdit
 }: {
   readonly concept: Concept;
   readonly onConvertToDeck: (path: string) => Promise<void>;
+  readonly canEdit: boolean;
 }) {
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -24,14 +26,16 @@ export function MetadataPanel({
           Metadata
         </Typography>
         <Meta label="Path" value={concept.path} />
-        <Meta
-          label="Edit"
-          value={
-            <Link href={concept.editorUrl} underline="hover">
-              Open in editor <OpenInNewIcon sx={{ fontSize: 13, verticalAlign: "text-bottom" }} />
-            </Link>
-          }
-        />
+        {canEdit ? (
+          <Meta
+            label="Edit"
+            value={
+              <Link href={concept.editorUrl} underline="hover">
+                Open in editor <OpenInNewIcon sx={{ fontSize: 13, verticalAlign: "text-bottom" }} />
+              </Link>
+            }
+          />
+        ) : null}
         <Meta label="Type" value={concept.frontmatter.type ?? "index"} />
         <Meta label="Status" value={concept.frontmatter.status ?? "unset"} />
         <Box>
@@ -48,7 +52,7 @@ export function MetadataPanel({
             )}
           </Stack>
         </Box>
-        {!concept.deck && !concept.isIndex ? (
+        {canEdit && !concept.deck && !concept.isIndex ? (
           <Button
             variant="outlined"
             startIcon={<AutoStoriesIcon />}
@@ -74,4 +78,3 @@ function Meta({ label, value }: { readonly label: string; readonly value: React.
     </Box>
   );
 }
-
