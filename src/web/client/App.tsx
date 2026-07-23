@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ConceptDetail, RepoIndex } from "../../domain/schemas.js";
 import { ExplorerClient } from "./api.js";
+import { useAuth } from "./auth.js";
 import { DirectoryView } from "./components/DirectoryView.js";
 import { DocumentView } from "./components/DocumentView.js";
 import { Header } from "./components/Header.js";
@@ -15,6 +16,7 @@ import { readHashState, writeHashState } from "./state.js";
 type RuntimeStatus = Awaited<ReturnType<typeof ExplorerClient.status>>;
 
 export function App() {
+  const authentication = useAuth();
   const [repoIndex, setRepoIndex] = useState<RepoIndex | null>(null);
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const [selectedPath, setSelectedPath] = useState("");
@@ -168,9 +170,10 @@ export function App() {
         onContentViewChange={changeView}
         onSlideChange={changeSlide}
         onConvertToDeck={convertToDeck}
+        canEdit={authentication.canEdit}
       />
     );
-  }, [activeView, changeSlide, changeView, convertToDeck, repoIndex, selectPath, selectedDetail, selectedPath, selectedSlideIndex]);
+  }, [activeView, authentication.canEdit, changeSlide, changeView, convertToDeck, repoIndex, selectPath, selectedDetail, selectedPath, selectedSlideIndex]);
 
   if (error) {
     return (
@@ -185,7 +188,15 @@ export function App() {
   }
 
   return (
-    <Shell header={<Header index={repoIndex} selectedPath={selectedPath} onSelect={selectPath} />}>
+    <Shell
+      header={
+        <Header
+          index={repoIndex}
+          onSelect={selectPath}
+          authentication={authentication}
+        />
+      }
+    >
       {content}
     </Shell>
   );

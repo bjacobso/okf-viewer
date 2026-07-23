@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.js";
+import { AuthGate } from "./auth.js";
 import { explorerTheme } from "./theme.js";
 import "./styles/print.css";
 
@@ -16,7 +17,9 @@ createRoot(root).render(
   <StrictMode>
     <ThemeProvider theme={explorerTheme}>
       <CssBaseline />
-      <App />
+      <AuthGate>
+        <App />
+      </AuthGate>
     </ThemeProvider>
   </StrictMode>
 );

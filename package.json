@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc --noEmit",
     "build:web": "vite build",
+    "auth": "tsx src/auth/cli.ts",
     "cli": "tsx src/cli/index.ts",
     "dev": "vite build && tsx src/web/server.ts",
     "dev:api": "tsx src/web/server.ts",
@@ -22,6 +23,8 @@
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^7.3.6",
     "@mui/material": "^7.3.6",
+    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/server": "^13.3.2",
     "effect": "^3.17.13",
     "highlight.js": "^11.11.1",
     "katex": "^0.17.0",

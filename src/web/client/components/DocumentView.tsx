@@ -31,7 +31,8 @@ export function DocumentView({
   onSelect,
   onContentViewChange,
   onSlideChange,
-  onConvertToDeck
+  onConvertToDeck,
+  canEdit
 }: {
   readonly detail: ConceptDetail;
   readonly siblings: ReadonlyArray<Concept>;
@@ -41,6 +42,7 @@ export function DocumentView({
   readonly onContentViewChange: (view: ExplorerView) => void;
   readonly onSlideChange: (slide: number) => void;
   readonly onConvertToDeck: (path: string) => Promise<void>;
+  readonly canEdit: boolean;
 }) {
   const concept = detail.concept;
   return (
@@ -82,7 +84,7 @@ export function DocumentView({
         </Paper>
 
         <Stack spacing={1.5} sx={{ width: "100%", position: { lg: "sticky" }, top: 16 }}>
-          <MetadataPanel concept={concept} onConvertToDeck={onConvertToDeck} />
+          <MetadataPanel concept={concept} onConvertToDeck={onConvertToDeck} canEdit={canEdit} />
           <LinksPanel title="Backlinks" empty="No backlinks yet.">
             {detail.backlinks.map((link) => (
               <Button key={`${link.sourcePath}-${link.href}`} onClick={() => onSelect(link.sourcePath)}>
