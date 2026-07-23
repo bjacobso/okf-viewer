@@ -1,4 +1,5 @@
 import ArticleIcon from "@mui/icons-material/Article";
+import TheatersIcon from "@mui/icons-material/Theaters";
 import Button from "@mui/material/Button";
 import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Box from "@mui/material/Box";
@@ -28,9 +29,11 @@ export function DocumentView({
   siblings,
   contentView,
   slideIndex,
+  theaterMode,
   onSelect,
   onContentViewChange,
   onSlideChange,
+  onTheaterModeChange,
   onConvertToDeck,
   canEdit
 }: {
@@ -38,9 +41,11 @@ export function DocumentView({
   readonly siblings: ReadonlyArray<Concept>;
   readonly contentView: ExplorerView;
   readonly slideIndex: number;
+  readonly theaterMode: boolean;
   readonly onSelect: (path: string) => void;
   readonly onContentViewChange: (view: ExplorerView) => void;
   readonly onSlideChange: (slide: number) => void;
+  readonly onTheaterModeChange: (theater: boolean) => void;
   readonly onConvertToDeck: (path: string) => Promise<void>;
   readonly canEdit: boolean;
 }) {
@@ -61,27 +66,46 @@ export function DocumentView({
           <SiblingNav selectedPath={concept.path} siblings={siblings} onSelect={onSelect} />
         </Box>
 
-        <Paper variant="outlined" sx={{ minWidth: 0, overflow: "hidden" }}>
-          {concept.deck ? (
-            <Tabs
-              value={contentView}
-              onChange={(_event, value: ExplorerView) => onContentViewChange(value)}
-              sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}
+        <Stack spacing={1.25} minWidth={0}>
+          {concept.deck && contentView === "document" ? (
+            <Button
+              variant="contained"
+              startIcon={<TheatersIcon />}
+              onClick={() => onTheaterModeChange(true)}
+              sx={{ width: "100%", minHeight: 40 }}
             >
-              <Tab value="document" label="Document" />
-              <Tab value="slides" label={`Slides ${concept.deck.slides.length}`} />
-            </Tabs>
+              View deck
+            </Button>
           ) : null}
-          <Box sx={{ p: { xs: 2, md: 3.5 } }}>
-            {concept.deck && contentView === "slides" ? (
-              <Suspense fallback={<Typography color="text.secondary">Loading slides...</Typography>}>
-                <LazySlidesView concept={concept} slideIndex={slideIndex} onSlideChange={onSlideChange} onSelect={onSelect} />
-              </Suspense>
-            ) : (
-              <Markdown markdown={concept.body} sourcePath={concept.path} onSelect={onSelect} />
-            )}
-          </Box>
-        </Paper>
+          <Paper variant="outlined" sx={{ minWidth: 0, overflow: "hidden" }}>
+            {concept.deck ? (
+              <Tabs
+                value={contentView}
+                onChange={(_event, value: ExplorerView) => onContentViewChange(value)}
+                sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}
+              >
+                <Tab value="document" label="Document" />
+                <Tab value="slides" label={`Slides ${concept.deck.slides.length}`} />
+              </Tabs>
+            ) : null}
+            <Box sx={{ p: { xs: 2, md: 3.5 } }}>
+              {concept.deck && contentView === "slides" ? (
+                <Suspense fallback={<Typography color="text.secondary">Loading slides...</Typography>}>
+                  <LazySlidesView
+                    concept={concept}
+                    slideIndex={slideIndex}
+                    theaterMode={theaterMode}
+                    onSlideChange={onSlideChange}
+                    onTheaterModeChange={onTheaterModeChange}
+                    onSelect={onSelect}
+                  />
+                </Suspense>
+              ) : (
+                <Markdown markdown={concept.body} sourcePath={concept.path} onSelect={onSelect} />
+              )}
+            </Box>
+          </Paper>
+        </Stack>
 
         <Stack spacing={1.5} sx={{ width: "100%", position: { lg: "sticky" }, top: 16 }}>
           <MetadataPanel concept={concept} onConvertToDeck={onConvertToDeck} canEdit={canEdit} />
