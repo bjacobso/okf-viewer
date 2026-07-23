@@ -1,55 +1,44 @@
 export type ExplorerView = "document" | "slides";
 
-export interface HashState {
-  readonly path: string | null;
+export interface RouteState {
+  /** Repository-relative concept/directory path (no leading slash). */
+  readonly path: string;
   readonly view: ExplorerView;
   readonly slide: number;
 }
 
-export function readHashState(): HashState {
-  const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  const view = params.get("view");
+/**
+ * Derive the explorer's route from the browser location. The document path is
+ * carried in the URL pathname (so the `#` fragment stays free for in-page
+ * anchors); view/slide ride in the query string.
+ */
+export function parseRoute(pathname: string, search: string): RouteState {
+  const path = pathname
+    .split("/")
+    .filter(Boolean)
+    .map(decodeURIComponent)
+    .join("/");
+  const params = new URLSearchParams(search);
   const slide = Number(params.get("slide") ?? "0");
   return {
-    path: params.get("path"),
-    view: isExplorerView(view) ? view : "document",
+    path,
+    view: params.get("view") === "slides" ? "slides" : "document",
     slide: Number.isFinite(slide) ? Math.max(0, slide) : 0
   };
 }
 
-export function writeHashState(next: {
-  readonly path: string | null;
-  readonly view: ExplorerView;
-  readonly slide: number;
-}): void {
-  if (!next.path) {
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    return;
-  }
+/** Build the `pathname?query` string for a route, for use with `navigate`. */
+export function routeToPath(state: RouteState): string {
+  const encoded = state.path
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
   const params = new URLSearchParams();
-  params.set("path", next.path);
-  if (next.view !== "document") {
-    params.set("view", next.view);
+  if (state.view === "slides") {
+    params.set("view", "slides");
+    params.set("slide", String(state.slide));
   }
-  if (next.view === "slides") {
-    params.set("slide", String(next.slide));
-  }
-  window.history.replaceState(null, "", `#${params.toString()}`);
-}
-
-function isExplorerView(value: string | null): value is ExplorerView {
-  return value === "document" || value === "slides";
-}
-
-// External store for the URL hash, consumed via useSyncExternalStore. This is the
-// one sanctioned place the hashchange subscription lives; components stay declarative.
-export function subscribeHash(onChange: () => void): () => void {
-  window.addEventListener("hashchange", onChange);
-  return () => {
-    window.removeEventListener("hashchange", onChange);
-  };
-}
-
-export function hashSnapshot(): string {
-  return window.location.hash;
+  const query = params.toString();
+  return `/${encoded}${query ? `?${query}` : ""}`;
 }

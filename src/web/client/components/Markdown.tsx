@@ -26,7 +26,6 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { loadMermaidRenderer } from "../mermaid.js";
-import { useScrollContainer } from "../scroll.js";
 import { headingIdByLine } from "../toc.js";
 
 hljs.registerLanguage("bash", bash);
@@ -434,11 +433,11 @@ function renderLink(
     return <>{children}</>;
   }
 
-  // In-page anchors must scroll within the content region. Letting the browser
-  // apply the `#id` would overwrite the app's `#path=...` router hash and bounce
-  // the reader back to the repository root, so we scroll manually instead.
+  // In-page anchors are plain fragment links. Routing lives in the pathname, so
+  // the browser's native fragment scroll (honoring each heading's scroll-margin)
+  // handles these without disturbing the route.
   if (href.startsWith("#")) {
-    return <InPageLink targetId={decodeURIComponent(href.slice(1))}>{children}</InPageLink>;
+    return <Link href={href}>{children}</Link>;
   }
 
   if (isExternalHref(href)) {
@@ -465,45 +464,9 @@ function renderLink(
   }
 
   const localHref = isMarkdownPath(targetPath)
-    ? `#path=${encodeURIComponent(targetPath)}`
+    ? `/${targetPath.split("/").map(encodeURIComponent).join("/")}`
     : `/api/file?path=${encodeURIComponent(targetPath)}`;
   return <Link href={localHref}>{children}</Link>;
-}
-
-const ANCHOR_SCROLL_MARGIN = 24;
-
-function InPageLink({ targetId, children }: { readonly targetId: string; readonly children: React.ReactNode }) {
-  const scroll = useScrollContainer();
-
-  const scrollToTarget = () => {
-    const element = document.getElementById(targetId);
-    if (!element) {
-      return;
-    }
-    const container = scroll?.element.current;
-    if (container) {
-      const top =
-        element.getBoundingClientRect().top -
-        container.getBoundingClientRect().top +
-        container.scrollTop -
-        ANCHOR_SCROLL_MARGIN;
-      container.scrollTo({ top, behavior: "smooth" });
-    } else {
-      element.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
-
-  return (
-    <Link
-      component="button"
-      type="button"
-      underline="hover"
-      onClick={scrollToTarget}
-      sx={{ font: "inherit", verticalAlign: "baseline" }}
-    >
-      {children}
-    </Link>
-  );
 }
 
 function resolveAssetSrc(sourcePath: string | undefined, src: string | undefined): string | undefined {
