@@ -7,13 +7,17 @@ export interface HashState {
 }
 
 export function readHashState(): HashState {
-  const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return parseHashState(window.location.hash);
+}
+
+export function parseHashState(hash: string): HashState {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
   const view = params.get("view");
   const slide = Number(params.get("slide") ?? "0");
   return {
     path: params.get("path"),
     view: isExplorerView(view) ? view : "document",
-    slide: Number.isFinite(slide) ? Math.max(0, slide) : 0
+    slide: Number.isSafeInteger(slide) ? Math.max(0, slide) : 0
   };
 }
 
@@ -21,11 +25,27 @@ export function writeHashState(next: {
   readonly path: string | null;
   readonly view: ExplorerView;
   readonly slide: number;
-}): void {
-  if (!next.path) {
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+}, update: "push" | "replace" = "replace"): void {
+  const hash = formatHashState(next);
+  const url = `${window.location.pathname}${window.location.search}${hash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+  if (url === currentUrl) {
     return;
   }
+
+  window.history[`${update}State`](window.history.state, "", url);
+}
+
+export function formatHashState(next: {
+  readonly path: string | null;
+  readonly view: ExplorerView;
+  readonly slide: number;
+}): string {
+  if (!next.path) {
+    return "";
+  }
+
   const params = new URLSearchParams();
   params.set("path", next.path);
   if (next.view !== "document") {
@@ -34,7 +54,7 @@ export function writeHashState(next: {
   if (next.view === "slides") {
     params.set("slide", String(next.slide));
   }
-  window.history.replaceState(null, "", `#${params.toString()}`);
+  return `#${params.toString()}`;
 }
 
 function isExplorerView(value: string | null): value is ExplorerView {

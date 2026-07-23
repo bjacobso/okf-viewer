@@ -1,6 +1,6 @@
 import Alert from "@mui/material/Alert";
 import Stack from "@mui/material/Stack";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ConceptDetail, RepoIndex } from "../../domain/schemas.js";
 import { ExplorerClient } from "./api.js";
@@ -24,6 +24,8 @@ export function App() {
   const [activeView, setActiveView] = useState<ExplorerView>("document");
   const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const navigationSequence = useRef(0);
+  const activeLocation = useRef(window.location.href);
 
   const loadIndex = useCallback(async () => {
     const [nextIndex, nextStatus] = await Promise.all([
@@ -36,7 +38,14 @@ export function App() {
   }, []);
 
   const loadPath = useCallback(
-    async (index: RepoIndex, path: string | null, view: ExplorerView, slide: number) => {
+    async (
+      index: RepoIndex,
+      path: string | null,
+      view: ExplorerView,
+      slide: number,
+      historyUpdate: "push" | "replace" = "replace"
+    ) => {
+      const navigation = ++navigationSequence.current;
       const normalized = normalizePath(path);
       const concept = conceptByPath(index, normalized);
 
@@ -45,19 +54,26 @@ export function App() {
         setSelectedDetail(null);
         setActiveView("document");
         setSelectedSlideIndex(0);
-        writeHashState({ path: normalized, view: "document", slide: 0 });
+        writeHashState({ path: normalized, view: "document", slide: 0 }, historyUpdate);
+        activeLocation.current = window.location.href;
         return;
       }
 
       const detail = await ExplorerClient.concept(concept.path);
+      if (navigation !== navigationSequence.current) {
+        return;
+      }
+
       const nextView = view === "slides" && detail.concept.deck ? "slides" : "document";
-      const nextSlide = nextView === "slides" ? slide : 0;
+      const lastSlide = Math.max(0, (detail.concept.deck?.slides.length ?? 1) - 1);
+      const nextSlide = nextView === "slides" ? Math.min(Math.max(0, slide), lastSlide) : 0;
 
       setSelectedPath(concept.path);
       setSelectedDetail(detail);
       setActiveView(nextView);
       setSelectedSlideIndex(nextSlide);
-      writeHashState({ path: concept.path, view: nextView, slide: nextSlide });
+      writeHashState({ path: concept.path, view: nextView, slide: nextSlide }, historyUpdate);
+      activeLocation.current = window.location.href;
     },
     []
   );
@@ -75,17 +91,26 @@ export function App() {
   }, [loadIndex, loadPath]);
 
   useEffect(() => {
-    const onHashChange = () => {
+    const onLocationChange = () => {
       if (!repoIndex) {
         return;
       }
+      if (activeLocation.current === window.location.href) {
+        return;
+      }
+
+      activeLocation.current = window.location.href;
       const hash = readHashState();
-      void loadPath(repoIndex, hash.path ?? "", hash.view, hash.slide).catch((cause) => {
+      void loadPath(repoIndex, hash.path ?? "", hash.view, hash.slide, "replace").catch((cause) => {
         setError(cause instanceof Error ? cause.message : "Unable to load path");
       });
     };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
+    window.addEventListener("popstate", onLocationChange);
+    window.addEventListener("hashchange", onLocationChange);
+    return () => {
+      window.removeEventListener("popstate", onLocationChange);
+      window.removeEventListener("hashchange", onLocationChange);
+    };
   }, [loadPath, repoIndex]);
 
   useEffect(() => {
@@ -109,7 +134,7 @@ export function App() {
       if (!repoIndex) {
         return;
       }
-      void loadPath(repoIndex, path, view, slide).catch((cause) => {
+      void loadPath(repoIndex, path, view, slide, "push").catch((cause) => {
         setError(cause instanceof Error ? cause.message : "Unable to load path");
       });
     },
@@ -126,7 +151,8 @@ export function App() {
       const slide = nextView === "slides" ? selectedSlideIndex : 0;
       setActiveView(nextView);
       setSelectedSlideIndex(slide);
-      writeHashState({ path: concept.path, view: nextView, slide });
+      writeHashState({ path: concept.path, view: nextView, slide }, "push");
+      activeLocation.current = window.location.href;
     },
     [selectedDetail, selectedSlideIndex]
   );
@@ -137,7 +163,8 @@ export function App() {
         return;
       }
       setSelectedSlideIndex(slide);
-      writeHashState({ path: selectedDetail.concept.path, view: "slides", slide });
+      writeHashState({ path: selectedDetail.concept.path, view: "slides", slide }, "push");
+      activeLocation.current = window.location.href;
     },
     [selectedDetail]
   );
@@ -146,7 +173,7 @@ export function App() {
     async (path: string) => {
       const converted = await ExplorerClient.convertToDeck(path);
       const nextIndex = await loadIndex();
-      await loadPath(nextIndex, converted.path, "slides", 0);
+      await loadPath(nextIndex, converted.path, "slides", 0, "push");
     },
     [loadIndex, loadPath]
   );
