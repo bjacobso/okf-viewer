@@ -158,6 +158,7 @@ export type ConceptDetail = Schema.Schema.Type<typeof ConceptDetail>;
 
 export const RepoIndex = Schema.Struct({
   root: Schema.String,
+  title: Schema.String,
   bundles: Schema.Array(BundleSummary),
   concepts: Schema.Array(Concept),
   validation: Schema.Array(ValidationFinding),

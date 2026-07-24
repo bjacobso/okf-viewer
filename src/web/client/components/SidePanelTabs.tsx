@@ -23,11 +23,13 @@ const tabSx = {
 export function SidePanelTabs({
   detail,
   onSelect,
-  onConvertToDeck
+  onConvertToDeck,
+  canEdit
 }: {
   readonly detail: ConceptDetail;
   readonly onSelect: (path: string) => void;
   readonly onConvertToDeck: (path: string) => Promise<void>;
+  readonly canEdit: boolean;
 }) {
   const [active, setActive] = useState<PanelTab | null>(null);
   const concept = detail.concept;
@@ -43,7 +45,13 @@ export function SidePanelTabs({
       </Tabs>
       <Collapse in={active !== null}>
         <Box sx={{ p: 2, borderTop: 1, borderColor: "divider", maxHeight: "40vh", overflowY: "auto" }}>
-          {active === "metadata" ? <MetadataContent concept={concept} onConvertToDeck={onConvertToDeck} /> : null}
+          {active === "metadata" ? (
+            <MetadataContent
+              concept={concept}
+              onConvertToDeck={onConvertToDeck}
+              canEdit={canEdit}
+            />
+          ) : null}
           {active === "backlinks" ? (
             <LinkList empty="No backlinks yet.">
               {detail.backlinks.map((link) => (

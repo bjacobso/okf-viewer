@@ -101,11 +101,29 @@ function buildRepoIndex(rootInput: string): RepoIndex {
 
   return {
     root,
+    title: repositoryTitle(root, concepts),
     bundles,
     concepts,
     validation,
     generatedAt: new Date().toISOString()
   };
+}
+
+function repositoryTitle(root: string, concepts: ReadonlyArray<Concept>): string {
+  const rootIndex = concepts.find((concept) => concept.path.toLowerCase() === "index.md");
+  if (rootIndex) {
+    return rootIndex.title;
+  }
+
+  const readme = concepts.find((concept) => concept.path.toLowerCase() === "readme.md");
+  if (readme) {
+    return readme.title;
+  }
+
+  return path
+    .basename(root)
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function walkMarkdownFiles(root: string): Array<string> {

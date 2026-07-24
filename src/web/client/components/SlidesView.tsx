@@ -19,18 +19,21 @@ import { Markdown } from "./Markdown.js";
 export function SlidesView({
   concept,
   slideIndex,
+  theaterMode,
   onSlideChange,
+  onTheaterModeChange,
   onSelect
 }: {
   readonly concept: Concept;
   readonly slideIndex: number;
+  readonly theaterMode: boolean;
   readonly onSlideChange: (slide: number) => void;
+  readonly onTheaterModeChange: (theater: boolean) => void;
   readonly onSelect: (path: string) => void;
 }) {
   const deck = concept.deck;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [noteStep, setNoteStep] = useState(0);
 
   // Focus the deck container on mount so arrow/space navigation works without a
@@ -44,7 +47,7 @@ export function SlidesView({
   }, [slideIndex]);
 
   useEffect(() => {
-    if (!isTheaterMode) {
+    if (!theaterMode) {
       return;
     }
 
@@ -53,7 +56,7 @@ export function SlidesView({
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [isTheaterMode]);
+  }, [theaterMode]);
 
   if (!deck) {
     return (
@@ -88,21 +91,21 @@ export function SlidesView({
     if (event.key === "ArrowLeft" || event.key === "PageUp") {
       onSlideChange(clamp(selectedIndex - 1, 0, deck.slides.length - 1));
     }
-    if (event.key === "Escape" && isTheaterMode) {
-      setIsTheaterMode(false);
+    if (event.key === "Escape" && theaterMode) {
+      onTheaterModeChange(false);
     }
   };
 
   return (
     <Stack
       ref={rootRef}
-      className={isTheaterMode ? "SlidesView SlidesViewTheater" : "SlidesView"}
+      className={theaterMode ? "SlidesView SlidesViewTheater" : "SlidesView"}
       spacing={2}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       sx={{
         outline: "none",
-        ...(isTheaterMode
+        ...(theaterMode
           ? {
               position: "fixed",
               inset: 0,
@@ -118,7 +121,7 @@ export function SlidesView({
       <Stack className="SlideToolbar" direction="row" justifyContent="space-between" alignItems="center">
         <Stack direction="row" spacing={1.5} alignItems="baseline">
           <Typography fontWeight={800}>{deck.title}</Typography>
-          <Typography color={isTheaterMode ? "#cfd6cc" : "text.secondary"}>
+          <Typography color={theaterMode ? "#cfd6cc" : "text.secondary"}>
             {selectedIndex + 1} / {deck.slides.length}
           </Typography>
         </Stack>
@@ -143,18 +146,18 @@ export function SlidesView({
               </IconButton>
             </span>
           </Tooltip>
-          <Tooltip title={isTheaterMode ? "Exit theater mode" : "Theater mode"}>
+          <Tooltip title={theaterMode ? "Exit theater mode" : "Theater mode"}>
             <IconButton
-              aria-pressed={isTheaterMode}
-              onClick={() => setIsTheaterMode((value) => !value)}
-              {...(isTheaterMode ? { sx: { color: "inherit" } } : {})}
+              aria-pressed={theaterMode}
+              onClick={() => onTheaterModeChange(!theaterMode)}
+              {...(theaterMode ? { sx: { color: "inherit" } } : {})}
             >
-              {isTheaterMode ? <CloseFullscreenIcon /> : <TheatersIcon />}
+              {theaterMode ? <CloseFullscreenIcon /> : <TheatersIcon />}
             </IconButton>
           </Tooltip>
           <Tooltip title="Fullscreen">
             <IconButton
-              {...(isTheaterMode ? { sx: { color: "inherit" } } : {})}
+              {...(theaterMode ? { sx: { color: "inherit" } } : {})}
               onClick={() => {
                 if (!document.fullscreenElement) {
                   void stageRef.current?.requestFullscreen();
@@ -173,7 +176,7 @@ export function SlidesView({
         className="SlideLayout"
         spacing={2}
         alignItems="stretch"
-        {...(isTheaterMode ? { sx: { flex: 1, minHeight: 0 } } : {})}
+        {...(theaterMode ? { sx: { flex: 1, minHeight: 0 } } : {})}
       >
         <Box
           ref={stageRef}
@@ -185,10 +188,10 @@ export function SlidesView({
             border: 1,
             borderColor: "divider",
             borderRadius: 1,
-            bgcolor: isTheaterMode ? "#111511" : "#e9ece4",
-            p: isTheaterMode ? 0 : 2.25,
-            minHeight: isTheaterMode ? 0 : undefined,
-            height: isTheaterMode ? "100%" : undefined,
+            bgcolor: theaterMode ? "#111511" : "#e9ece4",
+            p: theaterMode ? 0 : 2.25,
+            minHeight: theaterMode ? 0 : undefined,
+            height: theaterMode ? "100%" : undefined,
             "&:fullscreen": { bgcolor: "#111511", p: 4 }
           }}
         >
@@ -196,8 +199,8 @@ export function SlidesView({
             className={["SlidePaper", slide.metadata.class].filter(Boolean).join(" ")}
             variant="outlined"
             sx={{
-              width: isTheaterMode ? theaterWidth : "min(100%, 1100px)",
-              maxHeight: isTheaterMode ? "calc(100vh - 112px)" : undefined,
+              width: theaterMode ? theaterWidth : "min(100%, 1100px)",
+              maxHeight: theaterMode ? "calc(100vh - 112px)" : undefined,
               aspectRatio,
               overflow: "hidden",
               boxShadow: "0 18px 44px rgb(34 37 31 / 14%)",
@@ -230,7 +233,7 @@ export function SlidesView({
         <Stack
           className="SlideSide"
           spacing={1.5}
-          {...(isTheaterMode ? { sx: { display: "none" } } : {})}
+          {...(theaterMode ? { sx: { display: "none" } } : {})}
         >
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Typography variant="h3" fontSize={14} mb={1}>

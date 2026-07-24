@@ -5,25 +5,30 @@ export interface RouteState {
   readonly path: string;
   readonly view: ExplorerView;
   readonly slide: number;
+  readonly theater: boolean;
 }
 
 /**
  * Derive the explorer's route from the browser location. The document path is
  * carried in the URL pathname (so the `#` fragment stays free for in-page
- * anchors); view/slide ride in the query string.
+ * anchors); view, slide, and theater state ride in the query string.
  */
 export function parseRoute(pathname: string, search: string): RouteState {
   const path = pathname
     .split("/")
     .filter(Boolean)
-    .map(decodeURIComponent)
+    .map(decodePathSegment)
     .join("/");
   const params = new URLSearchParams(search);
-  const slide = Number(params.get("slide") ?? "0");
+  const view: ExplorerView = params.get("view") === "slides" ? "slides" : "document";
+  const parsedSlide = Number(params.get("slide") ?? "0");
+  const slide = Number.isSafeInteger(parsedSlide) ? Math.max(0, parsedSlide) : 0;
+
   return {
     path,
-    view: params.get("view") === "slides" ? "slides" : "document",
-    slide: Number.isFinite(slide) ? Math.max(0, slide) : 0
+    view,
+    slide,
+    theater: view === "slides" && params.get("theater") === "1"
   };
 }
 
@@ -37,8 +42,19 @@ export function routeToPath(state: RouteState): string {
   const params = new URLSearchParams();
   if (state.view === "slides") {
     params.set("view", "slides");
-    params.set("slide", String(state.slide));
+    params.set("slide", String(Math.max(0, Math.trunc(state.slide))));
+    if (state.theater) {
+      params.set("theater", "1");
+    }
   }
   const query = params.toString();
   return `/${encoded}${query ? `?${query}` : ""}`;
+}
+
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }

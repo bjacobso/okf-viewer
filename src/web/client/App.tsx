@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import type { ConceptDetail, RepoIndex } from "../../domain/schemas.js";
 import { ExplorerClient } from "./api.js";
+import { useAuth } from "./auth.js";
 import { DirectoryView } from "./components/DirectoryView.js";
 import { DocumentView } from "./components/DocumentView.js";
 import { Header } from "./components/Header.js";
@@ -17,6 +18,7 @@ import { parseRoute, routeToPath } from "./state.js";
 type RuntimeStatus = Awaited<ReturnType<typeof ExplorerClient.status>>;
 
 export function App() {
+  const authentication = useAuth();
   const [repoIndex, setRepoIndex] = useState<RepoIndex | null>(null);
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<ConceptDetail | null>(null);
@@ -24,10 +26,16 @@ export function App() {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const route = useMemo(() => parseRoute(location.pathname, location.search), [location.pathname, location.search]);
+  const route = useMemo(
+    () => parseRoute(location.pathname, location.search),
+    [location.pathname, location.search]
+  );
 
   const loadIndex = useCallback(async () => {
-    const [nextIndex, nextStatus] = await Promise.all([ExplorerClient.index(), ExplorerClient.status()]);
+    const [nextIndex, nextStatus] = await Promise.all([
+      ExplorerClient.index(),
+      ExplorerClient.status()
+    ]);
     setRepoIndex(nextIndex);
     setStatus(nextStatus);
     return nextIndex;
@@ -86,7 +94,7 @@ export function App() {
 
   const selectPath = useCallback(
     (path: string, view: ExplorerView = "document", slide = 0) => {
-      navigate(routeToPath({ path, view, slide }));
+      navigate(routeToPath({ path, view, slide, theater: false }));
     },
     [navigate]
   );
@@ -98,8 +106,12 @@ export function App() {
     () => (repoIndex ? conceptByPath(repoIndex, route.path) ?? null : null),
     [repoIndex, route.path]
   );
-  const activeView: ExplorerView = route.view === "slides" && routedConcept?.deck ? "slides" : "document";
-  const slideIndex = activeView === "slides" ? route.slide : 0;
+  const activeView: ExplorerView =
+    route.view === "slides" && routedConcept?.deck ? "slides" : "document";
+  const lastSlide = Math.max(0, (routedConcept?.deck?.slides.length ?? 1) - 1);
+  const slideIndex =
+    activeView === "slides" ? Math.min(Math.max(0, route.slide), lastSlide) : 0;
+  const theaterMode = activeView === "slides" && route.theater;
   const selectedPath = routedConcept?.path ?? normalizePath(route.path);
 
   const changeView = useCallback(
@@ -107,9 +119,17 @@ export function App() {
       if (!routedConcept) {
         return;
       }
-      const nextView = view === "slides" && routedConcept.deck ? "slides" : "document";
+      const nextView =
+        view === "slides" && routedConcept.deck ? "slides" : "document";
       const slide = nextView === "slides" ? slideIndex : 0;
-      navigate(routeToPath({ path: routedConcept.path, view: nextView, slide }), { replace: true });
+      navigate(
+        routeToPath({
+          path: routedConcept.path,
+          view: nextView,
+          slide,
+          theater: false
+        })
+      );
     },
     [navigate, routedConcept, slideIndex]
   );
@@ -119,16 +139,47 @@ export function App() {
       if (!routedConcept) {
         return;
       }
-      navigate(routeToPath({ path: routedConcept.path, view: "slides", slide }), { replace: true });
+      navigate(
+        routeToPath({
+          path: routedConcept.path,
+          view: "slides",
+          slide,
+          theater: theaterMode
+        })
+      );
     },
-    [navigate, routedConcept]
+    [navigate, routedConcept, theaterMode]
+  );
+
+  const changeTheaterMode = useCallback(
+    (theater: boolean) => {
+      if (!routedConcept?.deck) {
+        return;
+      }
+      navigate(
+        routeToPath({
+          path: routedConcept.path,
+          view: "slides",
+          slide: slideIndex,
+          theater
+        })
+      );
+    },
+    [navigate, routedConcept, slideIndex]
   );
 
   const convertToDeck = useCallback(
     async (path: string) => {
       const converted = await ExplorerClient.convertToDeck(path);
       await loadIndex();
-      navigate(routeToPath({ path: converted.path, view: "slides", slide: 0 }));
+      navigate(
+        routeToPath({
+          path: converted.path,
+          view: "slides",
+          slide: 0,
+          theater: false
+        })
+      );
     },
     [loadIndex, navigate]
   );
@@ -139,7 +190,13 @@ export function App() {
     }
 
     if (!routedConcept) {
-      return <DirectoryView index={repoIndex} directory={selectedPath} onSelect={selectPath} />;
+      return (
+        <DirectoryView
+          index={repoIndex}
+          directory={selectedPath}
+          onSelect={selectPath}
+        />
+      );
     }
 
     if (!selectedDetail || selectedDetail.concept.path !== routedConcept.path) {
@@ -156,17 +213,39 @@ export function App() {
         siblings={siblingConcepts(repoIndex, routedConcept.path)}
         contentView={activeView}
         slideIndex={slideIndex}
+        theaterMode={theaterMode}
         onSelect={selectPath}
         onContentViewChange={changeView}
         onSlideChange={changeSlide}
+        onTheaterModeChange={changeTheaterMode}
         onConvertToDeck={convertToDeck}
+        canEdit={authentication.canEdit}
       />
     );
-  }, [activeView, changeSlide, changeView, convertToDeck, repoIndex, routedConcept, selectPath, selectedDetail, selectedPath, slideIndex]);
+  }, [
+    activeView,
+    authentication.canEdit,
+    changeSlide,
+    changeTheaterMode,
+    changeView,
+    convertToDeck,
+    repoIndex,
+    routedConcept,
+    selectPath,
+    selectedDetail,
+    selectedPath,
+    slideIndex,
+    theaterMode
+  ]);
 
   if (error) {
     return (
-      <Stack minHeight="100vh" alignItems="center" justifyContent="center" sx={{ p: 3 }}>
+      <Stack
+        minHeight="100vh"
+        alignItems="center"
+        justifyContent="center"
+        sx={{ p: 3 }}
+      >
         <Alert severity="error">{error}</Alert>
       </Stack>
     );
@@ -177,7 +256,16 @@ export function App() {
   }
 
   return (
-    <Shell header={<Header index={repoIndex} selectedPath={selectedPath} onSelect={selectPath} />}>
+    <Shell
+      header={
+        <Header
+          index={repoIndex}
+          selectedPath={selectedPath}
+          onSelect={selectPath}
+          authentication={authentication}
+        />
+      }
+    >
       {content}
     </Shell>
   );

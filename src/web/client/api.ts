@@ -11,6 +11,7 @@ import type {
 async function get<T>(url: string): Promise<T> {
   const response = await fetch(url);
   const body = await response.json();
+  notifyAuthenticationRequired(response);
   if (!response.ok) {
     throw new Error(body.error ?? `Request failed: ${url}`);
   }
@@ -24,10 +25,17 @@ async function post<T>(url: string, body: unknown): Promise<T> {
     body: JSON.stringify(body)
   });
   const result = await response.json();
+  notifyAuthenticationRequired(response);
   if (!response.ok) {
     throw new Error(result.error ?? `Request failed: ${url}`);
   }
   return result as T;
+}
+
+function notifyAuthenticationRequired(response: Response): void {
+  if (response.status === 401) {
+    window.dispatchEvent(new Event("okf-auth-required"));
+  }
 }
 
 export const ExplorerClient = {
@@ -49,4 +57,3 @@ export const ExplorerClient = {
   convertToDeck: (path: RepoPath | string) =>
     post<CreateConceptResult>("/api/convert-to-deck", { path })
 };
-
