@@ -1,8 +1,8 @@
 import ArticleIcon from "@mui/icons-material/Article";
 import TheatersIcon from "@mui/icons-material/Theaters";
-import Button from "@mui/material/Button";
-import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Box from "@mui/material/Box";
+import Breadcrumbs from "@mui/material/Breadcrumbs";
+import Button from "@mui/material/Button";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
@@ -11,12 +11,17 @@ import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import { Suspense, lazy } from "react";
 
-import type { Concept, ConceptDetail, ValidationFinding } from "../../../domain/schemas.js";
-import type { ExplorerView } from "../state.js";
+import type {
+  Concept,
+  ConceptDetail,
+  ValidationFinding
+} from "../../../domain/schemas.js";
 import { breadcrumbs } from "../repoTree.js";
+import type { ExplorerView } from "../state.js";
 import { Markdown } from "./Markdown.js";
-import { MetadataPanel } from "./MetadataPanel.js";
 import { SiblingNav } from "./SiblingNav.js";
+import { SidePanelTabs } from "./SidePanelTabs.js";
+import { TableOfContents } from "./TableOfContents.js";
 import { ValidationList } from "./ValidationView.js";
 
 const LazySlidesView = lazy(async () => {
@@ -50,20 +55,30 @@ export function DocumentView({
   readonly canEdit: boolean;
 }) {
   const concept = detail.concept;
+  const showDocument = !(concept.deck && contentView === "slides");
+
   return (
     <Stack spacing={2.5} sx={{ p: { xs: 2, md: 3 } }}>
       <PathCrumbs path={concept.path} onSelect={onSelect} />
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr", lg: "220px minmax(0, 1fr) 300px", xl: "240px minmax(0, 920px) 320px" },
+          gridTemplateColumns: {
+            xs: "1fr",
+            lg: "220px minmax(0, 1fr) 300px",
+            xl: "240px minmax(0, 920px) 320px"
+          },
           gap: 2.5,
           alignItems: "start",
           justifyContent: "center"
         }}
       >
         <Box sx={{ position: { lg: "sticky" }, top: 16 }}>
-          <SiblingNav selectedPath={concept.path} siblings={siblings} onSelect={onSelect} />
+          <SiblingNav
+            selectedPath={concept.path}
+            siblings={siblings}
+            onSelect={onSelect}
+          />
         </Box>
 
         <Stack spacing={1.25} minWidth={0}>
@@ -81,16 +96,27 @@ export function DocumentView({
             {concept.deck ? (
               <Tabs
                 value={contentView}
-                onChange={(_event, value: ExplorerView) => onContentViewChange(value)}
+                onChange={(_event, value: ExplorerView) =>
+                  onContentViewChange(value)
+                }
                 sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}
               >
                 <Tab value="document" label="Document" />
-                <Tab value="slides" label={`Slides ${concept.deck.slides.length}`} />
+                <Tab
+                  value="slides"
+                  label={`Slides ${concept.deck.slides.length}`}
+                />
               </Tabs>
             ) : null}
             <Box sx={{ p: { xs: 2, md: 3.5 } }}>
               {concept.deck && contentView === "slides" ? (
-                <Suspense fallback={<Typography color="text.secondary">Loading slides...</Typography>}>
+                <Suspense
+                  fallback={
+                    <Typography color="text.secondary">
+                      Loading slides...
+                    </Typography>
+                  }
+                >
                   <LazySlidesView
                     concept={concept}
                     slideIndex={slideIndex}
@@ -101,40 +127,38 @@ export function DocumentView({
                   />
                 </Suspense>
               ) : (
-                <Markdown markdown={concept.body} sourcePath={concept.path} onSelect={onSelect} />
+                <Markdown
+                  markdown={concept.body}
+                  sourcePath={concept.path}
+                  onSelect={onSelect}
+                />
               )}
             </Box>
           </Paper>
         </Stack>
 
-        <Stack spacing={1.5} sx={{ width: "100%", position: { lg: "sticky" }, top: 16 }}>
-          <MetadataPanel concept={concept} onConvertToDeck={onConvertToDeck} canEdit={canEdit} />
-          <LinksPanel title="Backlinks" empty="No backlinks yet.">
-            {detail.backlinks.map((link) => (
-              <Button key={`${link.sourcePath}-${link.href}`} onClick={() => onSelect(link.sourcePath)}>
-                {link.sourceTitle}
-              </Button>
-            ))}
-          </LinksPanel>
-          <LinksPanel title="Links" empty="No document links.">
-            {concept.links
-              .filter((link) => link.kind !== "asset")
-              .map((link) =>
-                link.targetPath && link.kind === "local-doc" ? (
-                  <Button key={`${link.href}-${link.targetPath}`} onClick={() => onSelect(link.targetPath!)}>
-                    {link.label || link.href}
-                  </Button>
-                ) : (
-                  <Button key={link.href} href={link.href} target="_blank" rel="noreferrer">
-                    {link.label || link.href}
-                  </Button>
-                )
-              )}
-          </LinksPanel>
-          {detail.validation.length > 0 ? (
-            <ValidationList findings={detail.validation as ValidationFinding[]} onSelect={onSelect} />
-          ) : null}
-        </Stack>
+        <Box sx={{ width: "100%", alignSelf: { lg: "stretch" } }}>
+          <Stack
+            spacing={1.5}
+            sx={{ position: { lg: "sticky" }, top: 16 }}
+          >
+            <SidePanelTabs
+              detail={detail}
+              onSelect={onSelect}
+              onConvertToDeck={onConvertToDeck}
+              canEdit={canEdit}
+            />
+            {showDocument ? (
+              <TableOfContents key={concept.path} markdown={concept.body} />
+            ) : null}
+            {detail.validation.length > 0 ? (
+              <ValidationList
+                findings={detail.validation as ValidationFinding[]}
+                onSelect={onSelect}
+              />
+            ) : null}
+          </Stack>
+        </Box>
       </Box>
     </Stack>
   );
@@ -152,7 +176,13 @@ function PathCrumbs({
     <Breadcrumbs aria-label="Document path">
       {crumbs.map((crumb, index) =>
         index === crumbs.length - 1 ? (
-          <Stack key={crumb.path || "root"} direction="row" spacing={0.75} alignItems="center" minWidth={0}>
+          <Stack
+            key={crumb.path || "root"}
+            direction="row"
+            spacing={0.75}
+            alignItems="center"
+            minWidth={0}
+          >
             <ArticleIcon fontSize="small" color="action" />
             <Typography color="text.primary" fontWeight={750} noWrap>
               {crumb.label}
@@ -171,33 +201,5 @@ function PathCrumbs({
         )
       )}
     </Breadcrumbs>
-  );
-}
-
-function LinksPanel({
-  title,
-  empty,
-  children
-}: {
-  readonly title: string;
-  readonly empty: string;
-  readonly children: React.ReactNode;
-}) {
-  const content = Array.isArray(children) ? children.filter(Boolean) : children;
-  const hasContent = Array.isArray(content) ? content.length > 0 : Boolean(content);
-
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="h3" fontSize={14} mb={1}>
-        {title}
-      </Typography>
-      {hasContent ? (
-        <Stack spacing={1}>{content}</Stack>
-      ) : (
-        <Typography color="text.secondary" variant="body2">
-          {empty}
-        </Typography>
-      )}
-    </Paper>
   );
 }

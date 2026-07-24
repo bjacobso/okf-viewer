@@ -1,6 +1,8 @@
 import Alert from "@mui/material/Alert";
 import Stack from "@mui/material/Stack";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Typography from "@mui/material/Typography";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import type { ConceptDetail, RepoIndex } from "../../domain/schemas.js";
 import { ExplorerClient } from "./api.js";
@@ -11,7 +13,7 @@ import { Header } from "./components/Header.js";
 import { LoadingShell, Shell } from "./components/Shell.js";
 import { conceptByPath, normalizePath, siblingConcepts } from "./repoTree.js";
 import type { ExplorerView } from "./state.js";
-import { readHashState, writeHashState } from "./state.js";
+import { parseRoute, routeToPath } from "./state.js";
 
 type RuntimeStatus = Awaited<ReturnType<typeof ExplorerClient.status>>;
 
@@ -19,14 +21,15 @@ export function App() {
   const authentication = useAuth();
   const [repoIndex, setRepoIndex] = useState<RepoIndex | null>(null);
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
-  const [selectedPath, setSelectedPath] = useState("");
   const [selectedDetail, setSelectedDetail] = useState<ConceptDetail | null>(null);
-  const [activeView, setActiveView] = useState<ExplorerView>("document");
-  const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
-  const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const navigationSequence = useRef(0);
-  const activeLocation = useRef(window.location.href);
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const route = useMemo(
+    () => parseRoute(location.pathname, location.search),
+    [location.pathname, location.search]
+  );
 
   const loadIndex = useCallback(async () => {
     const [nextIndex, nextStatus] = await Promise.all([
@@ -38,112 +41,48 @@ export function App() {
     return nextIndex;
   }, []);
 
-  const loadPath = useCallback(
-    async (
-      index: RepoIndex,
-      path: string | null,
-      view: ExplorerView,
-      slide: number,
-      theater: boolean,
-      historyUpdate: "push" | "replace" = "replace"
-    ) => {
-      const navigation = ++navigationSequence.current;
-      const normalized = normalizePath(path);
-      const concept = conceptByPath(index, normalized);
-
-      if (!concept) {
-        setSelectedPath(normalized);
-        setSelectedDetail(null);
-        setActiveView("document");
-        setSelectedSlideIndex(0);
-        setIsTheaterMode(false);
-        writeHashState(
-          { path: normalized, view: "document", slide: 0, theater: false },
-          historyUpdate
-        );
-        activeLocation.current = window.location.href;
-        return;
-      }
-
-      const detail = await ExplorerClient.concept(concept.path);
-      if (navigation !== navigationSequence.current) {
-        return;
-      }
-
-      const nextView = view === "slides" && detail.concept.deck ? "slides" : "document";
-      const lastSlide = Math.max(0, (detail.concept.deck?.slides.length ?? 1) - 1);
-      const nextSlide = nextView === "slides" ? Math.min(Math.max(0, slide), lastSlide) : 0;
-      const nextTheater = nextView === "slides" && theater;
-
-      setSelectedPath(concept.path);
-      setSelectedDetail(detail);
-      setActiveView(nextView);
-      setSelectedSlideIndex(nextSlide);
-      setIsTheaterMode(nextTheater);
-      writeHashState(
-        { path: concept.path, view: nextView, slide: nextSlide, theater: nextTheater },
-        historyUpdate
-      );
-      activeLocation.current = window.location.href;
-    },
-    []
-  );
-
   useEffect(() => {
-    void (async () => {
-      try {
-        const hash = readHashState();
-        const nextIndex = await loadIndex();
-        await loadPath(nextIndex, hash.path ?? "", hash.view, hash.slide, hash.theater);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Unable to load explorer");
-      }
-    })();
-  }, [loadIndex, loadPath]);
+    void loadIndex().catch((cause) => {
+      setError(cause instanceof Error ? cause.message : "Unable to load explorer");
+    });
+  }, [loadIndex]);
 
+  // Resolve the routed path to a concept and fetch its detail. Runs on the
+  // initial index load and whenever the URL path or the index changes (the
+  // latter covers external file edits picked up by the status poll below).
   useEffect(() => {
-    const onLocationChange = () => {
-      if (!repoIndex) {
-        return;
-      }
-      if (activeLocation.current === window.location.href) {
-        return;
-      }
-
-      activeLocation.current = window.location.href;
-      const hash = readHashState();
-      void loadPath(
-        repoIndex,
-        hash.path ?? "",
-        hash.view,
-        hash.slide,
-        hash.theater,
-        "replace"
-      ).catch((cause) => {
-        setError(cause instanceof Error ? cause.message : "Unable to load path");
+    if (!repoIndex) {
+      return;
+    }
+    const concept = conceptByPath(repoIndex, route.path);
+    if (!concept) {
+      setSelectedDetail(null);
+      return;
+    }
+    let cancelled = false;
+    void ExplorerClient.concept(concept.path)
+      .then((detail) => {
+        if (!cancelled) {
+          setSelectedDetail(detail);
+        }
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : "Unable to load path");
+        }
       });
-    };
-    window.addEventListener("popstate", onLocationChange);
-    window.addEventListener("hashchange", onLocationChange);
     return () => {
-      window.removeEventListener("popstate", onLocationChange);
-      window.removeEventListener("hashchange", onLocationChange);
+      cancelled = true;
     };
-  }, [loadPath, repoIndex]);
+  }, [repoIndex, route.path]);
 
+  // Poll for external changes; a new index identity re-runs the load effect.
   useEffect(() => {
     const interval = window.setInterval(() => {
       void ExplorerClient.status()
         .then(async (nextStatus) => {
           if (status && nextStatus.lastUpdated !== status.lastUpdated) {
-            const nextIndex = await loadIndex();
-            await loadPath(
-              nextIndex,
-              selectedPath,
-              activeView,
-              selectedSlideIndex,
-              isTheaterMode
-            );
+            await loadIndex();
           } else {
             setStatus(nextStatus);
           }
@@ -151,85 +90,98 @@ export function App() {
         .catch(() => undefined);
     }, 3000);
     return () => window.clearInterval(interval);
-  }, [activeView, isTheaterMode, loadIndex, loadPath, selectedPath, selectedSlideIndex, status]);
+  }, [loadIndex, status]);
 
   const selectPath = useCallback(
     (path: string, view: ExplorerView = "document", slide = 0) => {
-      if (!repoIndex) {
-        return;
-      }
-      void loadPath(repoIndex, path, view, slide, false, "push").catch((cause) => {
-        setError(cause instanceof Error ? cause.message : "Unable to load path");
-      });
+      navigate(routeToPath({ path, view, slide, theater: false }));
     },
-    [loadPath, repoIndex]
+    [navigate]
   );
+
+  // The concept the URL points at, resolved synchronously from the index. Route
+  // state derives from this (not the async-loaded detail) so navigation never
+  // flashes the directory view while the next document is being fetched.
+  const routedConcept = useMemo(
+    () => (repoIndex ? conceptByPath(repoIndex, route.path) ?? null : null),
+    [repoIndex, route.path]
+  );
+  const activeView: ExplorerView =
+    route.view === "slides" && routedConcept?.deck ? "slides" : "document";
+  const lastSlide = Math.max(0, (routedConcept?.deck?.slides.length ?? 1) - 1);
+  const slideIndex =
+    activeView === "slides" ? Math.min(Math.max(0, route.slide), lastSlide) : 0;
+  const theaterMode = activeView === "slides" && route.theater;
+  const selectedPath = routedConcept?.path ?? normalizePath(route.path);
 
   const changeView = useCallback(
     (view: ExplorerView) => {
-      if (!selectedDetail) {
+      if (!routedConcept) {
         return;
       }
-      const concept = selectedDetail.concept;
-      const nextView = view === "slides" && concept.deck ? "slides" : "document";
-      const slide = nextView === "slides" ? selectedSlideIndex : 0;
-      setActiveView(nextView);
-      setSelectedSlideIndex(slide);
-      setIsTheaterMode(false);
-      writeHashState({ path: concept.path, view: nextView, slide, theater: false }, "push");
-      activeLocation.current = window.location.href;
+      const nextView =
+        view === "slides" && routedConcept.deck ? "slides" : "document";
+      const slide = nextView === "slides" ? slideIndex : 0;
+      navigate(
+        routeToPath({
+          path: routedConcept.path,
+          view: nextView,
+          slide,
+          theater: false
+        })
+      );
     },
-    [selectedDetail, selectedSlideIndex]
+    [navigate, routedConcept, slideIndex]
   );
 
   const changeSlide = useCallback(
     (slide: number) => {
-      if (!selectedDetail) {
+      if (!routedConcept) {
         return;
       }
-      setSelectedSlideIndex(slide);
-      writeHashState(
-        {
-          path: selectedDetail.concept.path,
+      navigate(
+        routeToPath({
+          path: routedConcept.path,
           view: "slides",
           slide,
-          theater: isTheaterMode
-        },
-        "push"
+          theater: theaterMode
+        })
       );
-      activeLocation.current = window.location.href;
     },
-    [isTheaterMode, selectedDetail]
+    [navigate, routedConcept, theaterMode]
   );
 
   const changeTheaterMode = useCallback(
     (theater: boolean) => {
-      if (!selectedDetail?.concept.deck) {
+      if (!routedConcept?.deck) {
         return;
       }
-      setActiveView("slides");
-      setIsTheaterMode(theater);
-      writeHashState(
-        {
-          path: selectedDetail.concept.path,
+      navigate(
+        routeToPath({
+          path: routedConcept.path,
           view: "slides",
-          slide: selectedSlideIndex,
+          slide: slideIndex,
           theater
-        },
-        "push"
+        })
       );
-      activeLocation.current = window.location.href;
     },
-    [selectedDetail, selectedSlideIndex]
+    [navigate, routedConcept, slideIndex]
   );
 
   const convertToDeck = useCallback(
     async (path: string) => {
       const converted = await ExplorerClient.convertToDeck(path);
-      const nextIndex = await loadIndex();
-      await loadPath(nextIndex, converted.path, "slides", 0, false, "push");
+      await loadIndex();
+      navigate(
+        routeToPath({
+          path: converted.path,
+          view: "slides",
+          slide: 0,
+          theater: false
+        })
+      );
     },
-    [loadIndex, loadPath]
+    [loadIndex, navigate]
   );
 
   const content = useMemo(() => {
@@ -237,17 +189,31 @@ export function App() {
       return null;
     }
 
-    if (!selectedDetail) {
-      return <DirectoryView index={repoIndex} directory={selectedPath} onSelect={selectPath} />;
+    if (!routedConcept) {
+      return (
+        <DirectoryView
+          index={repoIndex}
+          directory={selectedPath}
+          onSelect={selectPath}
+        />
+      );
+    }
+
+    if (!selectedDetail || selectedDetail.concept.path !== routedConcept.path) {
+      return (
+        <Stack alignItems="center" sx={{ p: 6 }}>
+          <Typography color="text.secondary">Loading document…</Typography>
+        </Stack>
+      );
     }
 
     return (
       <DocumentView
         detail={selectedDetail}
-        siblings={siblingConcepts(repoIndex, selectedDetail.concept.path)}
+        siblings={siblingConcepts(repoIndex, routedConcept.path)}
         contentView={activeView}
-        slideIndex={selectedSlideIndex}
-        theaterMode={isTheaterMode}
+        slideIndex={slideIndex}
+        theaterMode={theaterMode}
         onSelect={selectPath}
         onContentViewChange={changeView}
         onSlideChange={changeSlide}
@@ -256,11 +222,30 @@ export function App() {
         canEdit={authentication.canEdit}
       />
     );
-  }, [activeView, authentication.canEdit, changeSlide, changeTheaterMode, changeView, convertToDeck, isTheaterMode, repoIndex, selectPath, selectedDetail, selectedPath, selectedSlideIndex]);
+  }, [
+    activeView,
+    authentication.canEdit,
+    changeSlide,
+    changeTheaterMode,
+    changeView,
+    convertToDeck,
+    repoIndex,
+    routedConcept,
+    selectPath,
+    selectedDetail,
+    selectedPath,
+    slideIndex,
+    theaterMode
+  ]);
 
   if (error) {
     return (
-      <Stack minHeight="100vh" alignItems="center" justifyContent="center" sx={{ p: 3 }}>
+      <Stack
+        minHeight="100vh"
+        alignItems="center"
+        justifyContent="center"
+        sx={{ p: 3 }}
+      >
         <Alert severity="error">{error}</Alert>
       </Stack>
     );
@@ -275,6 +260,7 @@ export function App() {
       header={
         <Header
           index={repoIndex}
+          selectedPath={selectedPath}
           onSelect={selectPath}
           authentication={authentication}
         />

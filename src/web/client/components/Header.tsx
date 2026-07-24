@@ -16,13 +16,17 @@ import { useEffect, useState } from "react";
 import type { RepoIndex, SearchResult } from "../../../domain/schemas.js";
 import { ExplorerClient } from "../api.js";
 import type { useAuth } from "../auth.js";
+import { ModeSelector } from "./ModeSelector.js";
+import { PaletteSelector } from "./PaletteSelector.js";
 
 export function Header({
   index,
+  selectedPath,
   onSelect,
   authentication
 }: {
   readonly index: RepoIndex;
+  readonly selectedPath: string;
   readonly onSelect: (path: string) => void;
   readonly authentication: ReturnType<typeof useAuth>;
 }) {
@@ -56,14 +60,54 @@ export function Header({
       spacing={2}
       alignItems={{ xs: "stretch", md: "center" }}
       justifyContent="space-between"
-      sx={{ borderBottom: 1, borderColor: "divider", bgcolor: "background.paper", px: 3, py: 1.5 }}
+      sx={{
+        borderBottom: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+        px: 3,
+        py: 1.5
+      }}
     >
-      <Typography fontWeight={850} lineHeight={1.2} noWrap>
-        {index.title}
-      </Typography>
+      <Stack direction="row" spacing={1.5} alignItems="center" minWidth={0}>
+        <Box
+          sx={{
+            display: "grid",
+            placeItems: "center",
+            width: 36,
+            height: 36,
+            borderRadius: 1,
+            bgcolor: "#24292f",
+            color: "#ffffff",
+            fontWeight: 900
+          }}
+        >
+          OKF
+        </Box>
+        <Box minWidth={0}>
+          <Typography fontWeight={850} lineHeight={1.2}>
+            {index.title}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap>
+            {selectedPath || "Repository root"}
+          </Typography>
+        </Box>
+      </Stack>
 
-      <Stack direction="row" spacing={1.25} alignItems="center">
-        <Chip label={`${index.concepts.length} docs`} size="small" variant="outlined" />
+      <Stack
+        direction="row"
+        spacing={1.25}
+        alignItems="center"
+        useFlexGap
+        flexWrap="wrap"
+        justifyContent={{ md: "flex-end" }}
+      >
+        <ModeSelector />
+        <PaletteSelector />
+        <Chip
+          label={`${index.concepts.length} docs`}
+          size="small"
+          variant="outlined"
+        />
         <Link
           href="https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md"
           target="_blank"
@@ -123,7 +167,10 @@ export function Header({
                       onSelect(result.path);
                     }}
                   >
-                    <ListItemText primary={result.title} secondary={result.path} />
+                    <ListItemText
+                      primary={result.title}
+                      secondary={result.path}
+                    />
                   </ListItemButton>
                 ))}
               </List>

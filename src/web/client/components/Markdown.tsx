@@ -2,7 +2,6 @@ import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
 import Alert from "@mui/material/Alert";
 import Link from "@mui/material/Link";
-import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -26,6 +25,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { loadMermaidRenderer } from "../mermaid.js";
+import { headingIdByLine } from "../toc.js";
 
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("css", css);
@@ -42,6 +42,117 @@ hljs.registerLanguage("ts", typescript);
 hljs.registerLanguage("xml", xml);
 hljs.registerLanguage("yaml", yaml);
 hljs.registerLanguage("yml", yaml);
+
+const MONO_FONT =
+  'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+
+// highlight.js token colors, matching GitHub's light ("github") and dark
+// ("github-dark") syntax themes.
+const LIGHT_HLJS = {
+  ".hljs-doctag, .hljs-keyword, .hljs-meta .hljs-keyword, .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_":
+    { color: "#d73a49" },
+  ".hljs-title, .hljs-title.class_, .hljs-title.function_": { color: "#6f42c1" },
+  ".hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id":
+    { color: "#005cc5" },
+  ".hljs-regexp, .hljs-string, .hljs-meta .hljs-string": { color: "#032f62" },
+  ".hljs-built_in, .hljs-symbol": { color: "#e36209" },
+  ".hljs-comment, .hljs-code, .hljs-formula": { color: "#6a737d" },
+  ".hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo": { color: "#22863a" },
+  ".hljs-subst": { color: "#24292e" },
+  ".hljs-section": { color: "#005cc5", fontWeight: 700 },
+  ".hljs-bullet": { color: "#735c0f" },
+  ".hljs-emphasis": { color: "#24292e", fontStyle: "italic" },
+  ".hljs-strong": { color: "#24292e", fontWeight: 700 }
+} as const;
+
+const DARK_HLJS = {
+  ".hljs-doctag, .hljs-keyword, .hljs-meta .hljs-keyword, .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_":
+    { color: "#ff7b72" },
+  ".hljs-title, .hljs-title.class_, .hljs-title.function_": { color: "#d2a8ff" },
+  ".hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id":
+    { color: "#79c0ff" },
+  ".hljs-regexp, .hljs-string, .hljs-meta .hljs-string": { color: "#a5d6ff" },
+  ".hljs-built_in, .hljs-symbol": { color: "#ffa657" },
+  ".hljs-comment, .hljs-code, .hljs-formula": { color: "#8b949e" },
+  ".hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo": { color: "#7ee787" },
+  ".hljs-subst": { color: "#c9d1d9" },
+  ".hljs-section": { color: "#1f6feb", fontWeight: 700 },
+  ".hljs-bullet": { color: "#f2cc60" },
+  ".hljs-emphasis": { color: "#c9d1d9", fontStyle: "italic" },
+  ".hljs-strong": { color: "#c9d1d9", fontWeight: 700 }
+} as const;
+
+// GitHub's canvas.subtle surface, used behind code blocks and zebra rows.
+const codeSurface = (mode: "light" | "dark") => (mode === "dark" ? "#161b22" : "#f6f8fa");
+
+// Rendered document body, styled to match a GitHub markdown page.
+const GITHUB_SX = {
+  color: "text.primary",
+  fontSize: 16,
+  lineHeight: 1.6,
+  overflowWrap: "break-word",
+  "& > :first-child": { mt: 0 },
+  "& > :last-child": { mb: 0 },
+  "& p, & blockquote, & ul, & ol, & dl, & table, & pre": { mt: 0, mb: 2 },
+  "& p, & li": { fontSize: 16, lineHeight: 1.6 },
+  "& ul, & ol": { pl: 3 },
+  "& li + li": { mt: 0.25 },
+  "& li > ul, & li > ol": { mt: 0, mb: 0 },
+  "& h1, & h2, & h3, & h4, & h5, & h6": { fontWeight: 600, lineHeight: 1.25, mt: 3, mb: 2 },
+  "& h1": { fontSize: "2em", pb: "0.3em", borderBottom: "1px solid", borderColor: "divider" },
+  "& h2": { fontSize: "1.5em", pb: "0.3em", borderBottom: "1px solid", borderColor: "divider" },
+  "& h3": { fontSize: "1.25em" },
+  "& h4": { fontSize: "1em" },
+  "& h5": { fontSize: "0.875em" },
+  "& h6": { fontSize: "0.85em", color: "text.secondary" },
+  "& blockquote": {
+    borderLeft: "0.25em solid",
+    borderColor: "divider",
+    color: "text.secondary",
+    px: 2,
+    py: 0,
+    mx: 0,
+    "& > :first-child": { mt: 0 },
+    "& > :last-child": { mb: 0 }
+  },
+  "& hr": { height: "0.25em", border: 0, bgcolor: "divider", my: 3 },
+  "& a": {
+    color: "primary.main",
+    textDecoration: "none",
+    "&:hover": { textDecoration: "underline" }
+  },
+  "& img": {
+    display: "block",
+    maxWidth: "100%",
+    maxHeight: 520,
+    objectFit: "contain"
+  },
+  "& pre code": { bgcolor: "transparent", px: 0 }
+} as const;
+
+// Slide rendering keeps its larger, borderless typography.
+const SLIDE_SX = {
+  "& > :first-child": { mt: 0 },
+  "& > :last-child": { mb: 0 },
+  "& p": { my: 1.25, lineHeight: 1.45, fontSize: 22 },
+  "& li": { lineHeight: 1.45, fontSize: 22 },
+  "& ul, & ol": { my: 1.25, pl: 4 },
+  "& blockquote": {
+    borderLeft: 4,
+    borderColor: "divider",
+    color: "text.secondary",
+    my: 2,
+    mx: 0,
+    pl: 2
+  },
+  "& img": {
+    display: "block",
+    maxWidth: "100%",
+    maxHeight: "100%",
+    objectFit: "contain"
+  },
+  "& pre code": { bgcolor: "transparent", px: 0 }
+} as const;
 
 export function Markdown({
   markdown,
@@ -60,39 +171,17 @@ export function Markdown({
     }
   }, [markdown]);
 
+  const headingIds = useMemo(() => (slide ? new Map<number, string>() : headingIdByLine(markdown)), [markdown, slide]);
+
   return (
     <Box
       className={slide ? "Markdown MarkdownSlide" : "Markdown"}
-      sx={{
-        "& > :first-child": { mt: 0 },
-        "& > :last-child": { mb: 0 },
-        "& p": { my: slide ? 1.25 : 1, lineHeight: slide ? 1.45 : 1.62, fontSize: slide ? 22 : 16 },
-        "& li": { lineHeight: slide ? 1.45 : 1.62, fontSize: slide ? 22 : 16 },
-        "& ul, & ol": { my: slide ? 1.25 : 1.25, pl: slide ? 4 : 3 },
-        "& blockquote": {
-          borderLeft: 4,
-          borderColor: "divider",
-          color: "text.secondary",
-          my: 2,
-          mx: 0,
-          pl: 2
-        },
-        "& img": {
-          display: "block",
-          maxWidth: "100%",
-          maxHeight: slide ? "100%" : 520,
-          objectFit: "contain"
-        },
-        "& pre code": {
-          bgcolor: "transparent",
-          px: 0
-        }
-      }}
+      sx={slide ? SLIDE_SX : GITHUB_SX}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
-        components={markdownComponents(sourcePath, slide, onSelect)}
+        components={markdownComponents(sourcePath, slide, onSelect, headingIds)}
       >
         {markdown}
       </ReactMarkdown>
@@ -107,26 +196,27 @@ export function hasMathMarkdown(markdown: string): boolean {
 function markdownComponents(
   sourcePath: string | undefined,
   slide: boolean,
-  onSelect: ((path: string) => void) | undefined
+  onSelect: ((path: string) => void) | undefined,
+  headingIds: ReadonlyMap<number, string>
 ): Components {
   return {
-    h1: ({ children }) => (
-      <Typography component="h1" variant="h1" sx={{ mt: 3, mb: 1, fontSize: slide ? 38 : undefined }}>
+    h1: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h1" variant="h1" sx={{ mt: 3, mb: 1, scrollMarginTop: 24, fontSize: slide ? 38 : undefined }}>
         {children}
       </Typography>
     ),
-    h2: ({ children }) => (
-      <Typography component="h2" variant="h2" sx={{ mt: 2.5, mb: 1, fontSize: slide ? 34 : undefined }}>
+    h2: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h2" variant="h2" sx={{ mt: 2.5, mb: 1, scrollMarginTop: 24, fontSize: slide ? 34 : undefined }}>
         {children}
       </Typography>
     ),
-    h3: ({ children }) => (
-      <Typography component="h3" variant="h3" sx={{ mt: 2, mb: 1, fontSize: slide ? 26 : undefined }}>
+    h3: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h3" variant="h3" sx={{ mt: 2, mb: 1, scrollMarginTop: 24, fontSize: slide ? 26 : undefined }}>
         {children}
       </Typography>
     ),
-    h4: ({ children }) => (
-      <Typography component="h4" variant="h3" sx={{ mt: 2, mb: 1, fontSize: slide ? 24 : 16 }}>
+    h4: ({ node, children }) => (
+      <Typography id={headingId(headingIds, node)} component="h4" variant="h3" sx={{ mt: 2, mb: 1, scrollMarginTop: 24, fontSize: slide ? 24 : 16 }}>
         {children}
       </Typography>
     ),
@@ -144,15 +234,23 @@ function markdownComponents(
     code: ({ className, children }) => renderCode(className, children, slide),
     blockquote: ({ children }) => <Box component="blockquote">{children}</Box>,
     table: ({ children }) => (
-      <TableContainer component={Paper} variant="outlined" sx={{ my: 2 }}>
-        <Table size="small">{children}</Table>
+      <TableContainer sx={{ my: 2, display: "inline-block", width: "auto", maxWidth: "100%" }}>
+        <Table
+          size="small"
+          sx={(theme) => ({
+            "& td, & th": { border: "1px solid", borderColor: "divider", px: "13px", py: "6px" },
+            "& tbody tr:nth-of-type(2n)": { bgcolor: codeSurface(theme.palette.mode) }
+          })}
+        >
+          {children}
+        </Table>
       </TableContainer>
     ),
     thead: ({ children }) => <TableHead>{children}</TableHead>,
     tbody: ({ children }) => <TableBody>{children}</TableBody>,
     tr: ({ children }) => <TableRow>{children}</TableRow>,
     th: ({ children, align }) => (
-      <TableCell component="th" align={muiTableAlign(align)} sx={{ fontWeight: 800 }}>
+      <TableCell component="th" align={muiTableAlign(align)} sx={{ fontWeight: 600 }}>
         {children}
       </TableCell>
     ),
@@ -169,7 +267,18 @@ function renderCode(className: string | undefined, children: React.ReactNode, sl
 
   if (!isBlock) {
     return (
-      <Box component="code" className={className} sx={{ borderRadius: 0.5, bgcolor: "#eef3ef", color: "#16313b", px: 0.5 }}>
+      <Box
+        component="code"
+        className={className}
+        sx={(theme) => ({
+          fontFamily: MONO_FONT,
+          fontSize: "85%",
+          bgcolor: theme.palette.mode === "dark" ? "rgba(110,118,129,0.4)" : "rgba(129,139,152,0.12)",
+          borderRadius: "6px",
+          px: "0.4em",
+          py: "0.2em"
+        })}
+      >
         {children}
       </Box>
     );
@@ -184,39 +293,37 @@ function renderCode(className: string | undefined, children: React.ReactNode, sl
     <Box
       component="pre"
       className={className}
-      sx={{
+      sx={(theme) => ({
         overflow: "auto",
-        borderRadius: 1,
-        bgcolor: "#101820",
-        color: "#dfe7e7",
-        fontSize: slide ? 17 : 14,
-        lineHeight: 1.55,
+        borderRadius: "6px",
+        bgcolor: codeSurface(theme.palette.mode),
+        color: "text.primary",
+        fontFamily: MONO_FONT,
+        fontSize: slide ? 17 : "85%",
+        lineHeight: 1.45,
         p: 0,
-        my: slide ? 2 : 1.5,
+        my: 2,
         "& code": {
           display: "grid",
           gridTemplateColumns: "auto 1fr",
           minWidth: "100%",
-          py: 1.5
+          py: 2
         },
         ".CodeLineNumber": {
-          color: "#7d8f94",
+          color: theme.palette.mode === "dark" ? "#6e7681" : "#8c959f",
           userSelect: "none",
           textAlign: "right",
           minWidth: "3ch",
-          px: 1.5,
-          borderRight: "1px solid rgb(255 255 255 / 10%)"
+          px: 2,
+          borderRight: "1px solid",
+          borderColor: "divider"
         },
         ".CodeLineContent": {
-          px: 1.5,
+          px: 2,
           whiteSpace: "pre"
         },
-        ".hljs-keyword, .hljs-selector-tag, .hljs-title.function_": { color: "#8fc7ff" },
-        ".hljs-string, .hljs-attr": { color: "#a8d977" },
-        ".hljs-number, .hljs-literal": { color: "#f0b47b" },
-        ".hljs-comment": { color: "#819197", fontStyle: "italic" },
-        ".hljs-built_in, .hljs-type": { color: "#d8b4fe" }
-      }}
+        ...(theme.palette.mode === "dark" ? DARK_HLJS : LIGHT_HLJS)
+      })}
     >
       <Box
         component="code"
@@ -225,6 +332,11 @@ function renderCode(className: string | undefined, children: React.ReactNode, sl
       />
     </Box>
   );
+}
+
+function headingId(headingIds: ReadonlyMap<number, string>, node: unknown): string | undefined {
+  const line = (node as { position?: { start?: { line?: number } } } | undefined)?.position?.start?.line;
+  return typeof line === "number" ? headingIds.get(line) : undefined;
 }
 
 export function languageFromClassName(className: string | undefined): string | undefined {
@@ -316,9 +428,16 @@ function renderLink(
     return <>{children}</>;
   }
 
-  if (isExternalHref(href) || href.startsWith("#")) {
+  // In-page anchors are plain fragment links. Routing lives in the pathname, so
+  // the browser's native fragment scroll (honoring each heading's scroll-margin)
+  // handles these without disturbing the route.
+  if (href.startsWith("#")) {
+    return <Link href={href}>{children}</Link>;
+  }
+
+  if (isExternalHref(href)) {
     return (
-      <Link href={href} target={isExternalHref(href) ? "_blank" : undefined} rel={isExternalHref(href) ? "noreferrer" : undefined}>
+      <Link href={href} target="_blank" rel="noreferrer">
         {children}
       </Link>
     );
@@ -340,7 +459,7 @@ function renderLink(
   }
 
   const localHref = isMarkdownPath(targetPath)
-    ? `#path=${encodeURIComponent(targetPath)}`
+    ? `/${targetPath.split("/").map(encodeURIComponent).join("/")}`
     : `/api/file?path=${encodeURIComponent(targetPath)}`;
   return <Link href={localHref}>{children}</Link>;
 }

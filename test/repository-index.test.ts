@@ -190,6 +190,38 @@ describe("RepositoryIndex", () => {
     );
   });
 
+  it("degrades gracefully when a file has malformed YAML frontmatter", async () => {
+    write(
+      "alpha/broken-frontmatter.md",
+      [
+        "---",
+        "type: Note",
+        "title: Broken",
+        "description: A meta-framework sketch for the canonical Effect DSL: programs are authored here.",
+        "---",
+        "",
+        "# Broken Frontmatter Body",
+        "",
+        "Body content still renders."
+      ].join("\n")
+    );
+
+    const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
+    const concept = index.concepts.find((entry) => entry.path === "alpha/broken-frontmatter.md");
+    const finding = index.validation.find(
+      (entry) => entry.path === "alpha/broken-frontmatter.md" && entry.code === "invalid-frontmatter"
+    );
+
+    // A single malformed file must not crash the whole index build.
+    expect(concept).toBeDefined();
+    expect(concept?.frontmatterError).toBeTruthy();
+    expect(concept?.frontmatter).toEqual({});
+    expect(concept?.body).toContain("Body content still renders.");
+    // Title falls back to the first heading when frontmatter cannot be parsed.
+    expect(concept?.title).toBe("Broken Frontmatter Body");
+    expect(finding?.severity).toBe("error");
+  });
+
   it("normalizes local links, broken links, and source-context links", async () => {
     const index = await Effect.runPromise(makeRepositoryIndex(tempRoot).load);
     const one = index.concepts.find((concept) => concept.path === "alpha/one.md");

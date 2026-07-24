@@ -106,6 +106,7 @@ export const Concept = Schema.Struct({
   bundle: Schema.optional(Schema.String),
   isIndex: Schema.Boolean,
   frontmatter: Frontmatter,
+  frontmatterError: Schema.optional(Schema.String),
   title: Schema.String,
   description: Schema.optional(Schema.String),
   tags: Schema.Array(Schema.String),

@@ -1,69 +1,60 @@
 export type ExplorerView = "document" | "slides";
 
-export interface HashState {
-  readonly path: string | null;
+export interface RouteState {
+  /** Repository-relative concept/directory path (no leading slash). */
+  readonly path: string;
   readonly view: ExplorerView;
   readonly slide: number;
   readonly theater: boolean;
 }
 
-export function readHashState(): HashState {
-  return parseHashState(window.location.hash);
-}
+/**
+ * Derive the explorer's route from the browser location. The document path is
+ * carried in the URL pathname (so the `#` fragment stays free for in-page
+ * anchors); view, slide, and theater state ride in the query string.
+ */
+export function parseRoute(pathname: string, search: string): RouteState {
+  const path = pathname
+    .split("/")
+    .filter(Boolean)
+    .map(decodePathSegment)
+    .join("/");
+  const params = new URLSearchParams(search);
+  const view: ExplorerView = params.get("view") === "slides" ? "slides" : "document";
+  const parsedSlide = Number(params.get("slide") ?? "0");
+  const slide = Number.isSafeInteger(parsedSlide) ? Math.max(0, parsedSlide) : 0;
 
-export function parseHashState(hash: string): HashState {
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
-  const view = params.get("view");
-  const slide = Number(params.get("slide") ?? "0");
   return {
-    path: params.get("path"),
-    view: isExplorerView(view) ? view : "document",
-    slide: Number.isSafeInteger(slide) ? Math.max(0, slide) : 0,
-    theater: params.get("theater") === "1"
+    path,
+    view,
+    slide,
+    theater: view === "slides" && params.get("theater") === "1"
   };
 }
 
-export function writeHashState(next: {
-  readonly path: string | null;
-  readonly view: ExplorerView;
-  readonly slide: number;
-  readonly theater: boolean;
-}, update: "push" | "replace" = "replace"): void {
-  const hash = formatHashState(next);
-  const url = `${window.location.pathname}${window.location.search}${hash}`;
-  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
-  if (url === currentUrl) {
-    return;
-  }
-
-  window.history[`${update}State`](window.history.state, "", url);
-}
-
-export function formatHashState(next: {
-  readonly path: string | null;
-  readonly view: ExplorerView;
-  readonly slide: number;
-  readonly theater: boolean;
-}): string {
-  if (!next.path) {
-    return "";
-  }
-
+/** Build the `pathname?query` string for a route, for use with `navigate`. */
+export function routeToPath(state: RouteState): string {
+  const encoded = state.path
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
   const params = new URLSearchParams();
-  params.set("path", next.path);
-  if (next.view !== "document") {
-    params.set("view", next.view);
-  }
-  if (next.view === "slides") {
-    params.set("slide", String(next.slide));
-    if (next.theater) {
+  if (state.view === "slides") {
+    params.set("view", "slides");
+    params.set("slide", String(Math.max(0, Math.trunc(state.slide))));
+    if (state.theater) {
       params.set("theater", "1");
     }
   }
-  return `#${params.toString()}`;
+  const query = params.toString();
+  return `/${encoded}${query ? `?${query}` : ""}`;
 }
 
-function isExplorerView(value: string | null): value is ExplorerView {
-  return value === "document" || value === "slides";
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
