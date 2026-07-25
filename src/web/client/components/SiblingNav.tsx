@@ -35,7 +35,9 @@ export function SiblingNav({
           {siblings.length} files
         </Typography>
       </Stack>
-      <List dense disablePadding>
+      {/* The pane is sticky, so the list scrolls on its own to keep every
+          sibling reachable in directories with many files. */}
+      <List dense disablePadding sx={{ maxHeight: "min(60vh, 520px)", overflowY: "auto" }}>
         {siblings.map((concept) => (
           <ListItemButton
             key={concept.path}
