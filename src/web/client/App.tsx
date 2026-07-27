@@ -11,7 +11,8 @@ import { DirectoryView } from "./components/DirectoryView.js";
 import { DocumentView } from "./components/DocumentView.js";
 import { Header } from "./components/Header.js";
 import { LoadingShell, Shell } from "./components/Shell.js";
-import { conceptByPath, normalizePath, siblingConcepts } from "./repoTree.js";
+import { useDocumentTitle } from "./hooks.js";
+import { conceptByPath, normalizePath, pageTitle, siblingConcepts } from "./repoTree.js";
 import type { ExplorerView } from "./state.js";
 import { parseRoute, routeToPath } from "./state.js";
 
@@ -113,6 +114,10 @@ export function App() {
     activeView === "slides" ? Math.min(Math.max(0, route.slide), lastSlide) : 0;
   const theaterMode = activeView === "slides" && route.theater;
   const selectedPath = routedConcept?.path ?? normalizePath(route.path);
+
+  // Derived from the routed concept rather than the async detail so the tab
+  // title changes with navigation instead of lagging the fetch.
+  useDocumentTitle(repoIndex ? pageTitle(repoIndex, selectedPath) : "");
 
   const changeView = useCallback(
     (view: ExplorerView) => {
