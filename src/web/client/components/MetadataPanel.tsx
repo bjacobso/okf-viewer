@@ -25,7 +25,10 @@ export function MetadataContent({
         <Meta
           label="Edit"
           value={
-            <Link href={concept.editorUrl} underline="hover">
+            <Link
+              href={concept.editorUrl}
+              underline="hover"
+            >
               Open in editor{" "}
               <OpenInNewIcon
                 sx={{ fontSize: 13, verticalAlign: "text-bottom" }}

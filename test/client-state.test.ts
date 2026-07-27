@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRoute, routeToPath } from "../src/web/client/state.js";
+import {
+  documentHref,
+  parseRoute,
+  routeToPath
+} from "../src/web/client/state.js";
 
 describe("client URL state", () => {
   it("round-trips document, tab, slide, and theater state", () => {
@@ -40,5 +44,8 @@ describe("client URL state", () => {
         theater: false
       })
     ).toBe("/guides/design%20notes.md");
+    expect(documentHref("guides/design notes.md", "chosen-section")).toBe(
+      "/guides/design%20notes.md#chosen-section"
+    );
   });
 });

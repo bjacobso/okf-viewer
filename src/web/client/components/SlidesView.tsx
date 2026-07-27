@@ -315,7 +315,7 @@ function SlideContent({
           ".Markdown": { width: "min(100%, 820px)" }
         }}
       >
-        <Markdown markdown={slide.body} sourcePath={sourcePath} slide onSelect={onSelect} />
+        <Markdown markdown={slide.body} sourcePath={sourcePath} slide />
       </Box>
     );
   }
@@ -332,8 +332,8 @@ function SlideContent({
           alignItems: "start"
         }}
       >
-        <Markdown markdown={left} sourcePath={sourcePath} slide onSelect={onSelect} />
-        <Markdown markdown={right} sourcePath={sourcePath} slide onSelect={onSelect} />
+        <Markdown markdown={left} sourcePath={sourcePath} slide />
+        <Markdown markdown={right} sourcePath={sourcePath} slide />
       </Box>
     );
   }
@@ -349,7 +349,7 @@ function SlideContent({
           sx={{ width: "100%", maxHeight: "100%", objectFit: "contain" }}
         />
       );
-      const contentNode = <Markdown markdown={image.body} sourcePath={sourcePath} slide onSelect={onSelect} />;
+      const contentNode = <Markdown markdown={image.body} sourcePath={sourcePath} slide />;
       return (
         <Box
           sx={{
@@ -367,7 +367,7 @@ function SlideContent({
     }
   }
 
-  return <Markdown markdown={slide.body} sourcePath={sourcePath} slide onSelect={onSelect} />;
+  return <Markdown markdown={slide.body} sourcePath={sourcePath} slide />;
 }
 
 function supportedLayout(value: string | undefined): "default" | "cover" | "center" | "two-cols" | "image-left" | "image-right" {

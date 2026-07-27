@@ -51,6 +51,17 @@ export function routeToPath(state: RouteState): string {
   return `/${encoded}${query ? `?${query}` : ""}`;
 }
 
+/** Build a document URL, optionally retaining an in-document heading anchor. */
+export function documentHref(path: string, anchor?: string): string {
+  const route = routeToPath({
+    path,
+    view: "document",
+    slide: 0,
+    theater: false
+  });
+  return anchor === undefined ? route : `${route}#${anchor.replace(/^#/, "")}`;
+}
+
 function decodePathSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
