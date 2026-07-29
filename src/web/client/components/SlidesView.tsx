@@ -11,7 +11,10 @@ import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent
+} from "react";
 
 import type { Concept, Slide } from "../../../domain/schemas.js";
 import { Markdown } from "./Markdown.js";
@@ -34,6 +37,7 @@ export function SlidesView({
   const deck = concept.deck;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const swipeStartRef = useRef<{ readonly pointerId: number; readonly x: number; readonly y: number } | null>(null);
   const [noteStep, setNoteStep] = useState(0);
 
   // Focus the deck container on mount so arrow/space navigation works without a
@@ -96,6 +100,30 @@ export function SlidesView({
     }
   };
 
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || (event.pointerType !== "touch" && event.pointerType !== "pen")) {
+      return;
+    }
+    swipeStartRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY
+    };
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || start.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const offset = slideOffsetForSwipe(start.x, start.y, event.clientX, event.clientY);
+    if (offset !== 0) {
+      onSlideChange(clamp(selectedIndex + offset, 0, deck.slides.length - 1));
+    }
+  };
+
   return (
     <Stack
       ref={rootRef}
@@ -112,15 +140,18 @@ export function SlidesView({
               zIndex: (theme) => theme.zIndex.modal + 1,
               bgcolor: "#111511",
               color: "#f6f7f2",
-              p: { xs: 1.5, md: 2.5 },
+              p: {
+                xs: "max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left))",
+                md: 2.5
+              },
               overflow: "hidden"
             }
           : {})
       }}
     >
       <Stack className="SlideToolbar" direction="row" justifyContent="space-between" alignItems="center">
-        <Stack direction="row" spacing={1.5} alignItems="baseline">
-          <Typography fontWeight={800}>{deck.title}</Typography>
+        <Stack direction="row" spacing={1.5} alignItems="baseline" minWidth={0}>
+          <Typography fontWeight={800} noWrap>{deck.title}</Typography>
           <Typography color={theaterMode ? "#cfd6cc" : "text.secondary"}>
             {selectedIndex + 1} / {deck.slides.length}
           </Typography>
@@ -129,8 +160,10 @@ export function SlidesView({
           <Tooltip title="Previous slide">
             <span>
               <IconButton
+                aria-label="Previous slide"
                 disabled={selectedIndex === 0}
                 onClick={() => onSlideChange(clamp(selectedIndex - 1, 0, deck.slides.length - 1))}
+                sx={{ display: { xs: "none", sm: "inline-flex" } }}
               >
                 <NavigateBeforeIcon />
               </IconButton>
@@ -139,8 +172,10 @@ export function SlidesView({
           <Tooltip title="Next slide">
             <span>
               <IconButton
+                aria-label="Next slide"
                 disabled={selectedIndex === deck.slides.length - 1}
                 onClick={() => onSlideChange(clamp(selectedIndex + 1, 0, deck.slides.length - 1))}
+                sx={{ display: { xs: "none", sm: "inline-flex" } }}
               >
                 <NavigateNextIcon />
               </IconButton>
@@ -148,6 +183,7 @@ export function SlidesView({
           </Tooltip>
           <Tooltip title={theaterMode ? "Exit theater mode" : "Theater mode"}>
             <IconButton
+              aria-label={theaterMode ? "Exit theater mode" : "Enter theater mode"}
               aria-pressed={theaterMode}
               onClick={() => onTheaterModeChange(!theaterMode)}
               {...(theaterMode ? { sx: { color: "inherit" } } : {})}
@@ -157,6 +193,7 @@ export function SlidesView({
           </Tooltip>
           <Tooltip title="Fullscreen">
             <IconButton
+              aria-label="Toggle fullscreen"
               {...(theaterMode ? { sx: { color: "inherit" } } : {})}
               onClick={() => {
                 if (!document.fullscreenElement) {
@@ -187,23 +224,34 @@ export function SlidesView({
             width: "100%",
             border: 1,
             borderColor: "divider",
-            borderRadius: 1,
+            borderRadius: { xs: 3, sm: 1 },
             bgcolor: theaterMode ? "#111511" : "#e9ece4",
-            p: theaterMode ? 0 : 2.25,
+            p: theaterMode ? { xs: 0.75, sm: 0 } : { xs: 1, sm: 2.25 },
             minHeight: theaterMode ? 0 : undefined,
             height: theaterMode ? "100%" : undefined,
+            overflow: "hidden",
             "&:fullscreen": { bgcolor: "#111511", p: 4 }
           }}
         >
           <Paper
             className={["SlidePaper", slide.metadata.class].filter(Boolean).join(" ")}
             variant="outlined"
+            onPointerDown={handlePointerDown}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={() => {
+              swipeStartRef.current = null;
+            }}
             sx={{
-              width: theaterMode ? theaterWidth : "min(100%, 1100px)",
+              width: theaterMode ? { xs: "100%", sm: theaterWidth } : "min(100%, 1100px)",
+              height: theaterMode ? { xs: "100%", sm: "auto" } : { xs: "min(64dvh, 560px)", sm: "auto" },
               maxHeight: theaterMode ? "calc(100vh - 112px)" : undefined,
-              aspectRatio,
+              aspectRatio: { xs: "auto", sm: aspectRatio },
               overflow: "hidden",
-              boxShadow: "0 18px 44px rgb(34 37 31 / 14%)",
+              borderRadius: { xs: 2.5, sm: 1 },
+              boxShadow: theaterMode
+                ? "0 22px 64px rgb(0 0 0 / 38%)"
+                : "0 16px 44px rgb(34 37 31 / 18%)",
+              touchAction: "pan-y",
               ...(slide.metadata.background
                 ? {
                     backgroundImage: `linear-gradient(rgb(255 255 255 / 88%), rgb(255 255 255 / 88%)), url(${assetUrl(concept.path, slide.metadata.background)})`,
@@ -224,7 +272,16 @@ export function SlidesView({
               ".SlideStage:fullscreen &": { width: "min(92vw, 1500px)" }
             }}
           >
-            <Box sx={{ height: "100%", overflow: "auto", p: slidePadding(layout) }}>
+            <Box
+              className="SlideScrollArea"
+              sx={{
+                height: "100%",
+                overflow: "auto",
+                overscrollBehavior: "contain",
+                WebkitOverflowScrolling: "touch",
+                p: slidePadding(layout)
+              }}
+            >
               <SlideContent slide={slide} sourcePath={concept.path} onSelect={onSelect} />
             </Box>
           </Paper>
@@ -285,12 +342,69 @@ export function SlidesView({
           </Paper>
         </Stack>
       </Stack>
+
+      <Stack
+        className="SlideMobileControls"
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        sx={{ display: { xs: "flex", sm: "none" }, flexShrink: 0 }}
+      >
+        <Button
+          aria-label="Previous slide"
+          variant="outlined"
+          size="large"
+          startIcon={<NavigateBeforeIcon />}
+          disabled={selectedIndex === 0}
+          onClick={() => onSlideChange(clamp(selectedIndex - 1, 0, deck.slides.length - 1))}
+          sx={{
+            flex: 1,
+            minHeight: 48,
+            ...(theaterMode ? { color: "inherit", borderColor: "rgb(255 255 255 / 42%)" } : {})
+          }}
+        >
+          Previous
+        </Button>
+        <Typography
+          variant="caption"
+          color={theaterMode ? "#cfd6cc" : "text.secondary"}
+          textAlign="center"
+          sx={{ width: 52, flexShrink: 0 }}
+        >
+          Swipe
+        </Typography>
+        <Button
+          aria-label="Next slide"
+          variant="contained"
+          size="large"
+          endIcon={<NavigateNextIcon />}
+          disabled={selectedIndex === deck.slides.length - 1}
+          onClick={() => onSlideChange(clamp(selectedIndex + 1, 0, deck.slides.length - 1))}
+          sx={{ flex: 1, minHeight: 48 }}
+        >
+          Next
+        </Button>
+      </Stack>
     </Stack>
   );
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+export function slideOffsetForSwipe(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number
+): -1 | 0 | 1 {
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) {
+    return 0;
+  }
+  return deltaX < 0 ? 1 : -1;
 }
 
 function SlideContent({
