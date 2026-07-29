@@ -9,7 +9,8 @@ import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 
 import type {
   Concept,
@@ -18,6 +19,8 @@ import type {
 } from "../../../domain/schemas.js";
 import { breadcrumbs } from "../repoTree.js";
 import type { ExplorerView } from "../state.js";
+import { documentHref } from "../state.js";
+import { useScrollContainer } from "../scroll.js";
 import { Markdown } from "./Markdown.js";
 import { SiblingNav } from "./SiblingNav.js";
 import { SidePanelTabs } from "./SidePanelTabs.js";
@@ -56,10 +59,42 @@ export function DocumentView({
 }) {
   const concept = detail.concept;
   const showDocument = !(concept.deck && contentView === "slides");
+  const location = useLocation();
+  const scroll = useScrollContainer();
+
+  useEffect(() => {
+    if (!showDocument || !location.hash) {
+      return;
+    }
+
+    const rawId = location.hash.slice(1);
+    let id = rawId;
+    try {
+      id = decodeURIComponent(rawId);
+    } catch {
+      // Keep malformed fragments usable as literal element IDs.
+    }
+
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(id);
+      const container = scroll?.element.current;
+      if (!element || !container) {
+        return;
+      }
+      const top =
+        element.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop -
+        24;
+      container.scrollTo({ top, behavior: "auto" });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [concept.body, concept.path, location.hash, scroll, showDocument]);
 
   return (
     <Stack spacing={2.5} sx={{ p: { xs: 2, md: 3 } }}>
-      <PathCrumbs path={concept.path} onSelect={onSelect} />
+      <PathCrumbs path={concept.path} />
       <Box
         sx={{
           display: "grid",
@@ -130,7 +165,6 @@ export function DocumentView({
                 <Markdown
                   markdown={concept.body}
                   sourcePath={concept.path}
-                  onSelect={onSelect}
                 />
               )}
             </Box>
@@ -144,12 +178,15 @@ export function DocumentView({
           >
             <SidePanelTabs
               detail={detail}
-              onSelect={onSelect}
               onConvertToDeck={onConvertToDeck}
               canEdit={canEdit}
             />
             {showDocument ? (
-              <TableOfContents key={concept.path} markdown={concept.body} />
+              <TableOfContents
+                key={concept.path}
+                markdown={concept.body}
+                path={concept.path}
+              />
             ) : null}
             {detail.validation.length > 0 ? (
               <ValidationList
@@ -165,11 +202,9 @@ export function DocumentView({
 }
 
 function PathCrumbs({
-  path,
-  onSelect
+  path
 }: {
   readonly path: string;
-  readonly onSelect: (path: string) => void;
 }) {
   const crumbs = breadcrumbs(path);
   return (
@@ -191,10 +226,9 @@ function PathCrumbs({
         ) : (
           <Link
             key={crumb.path || "root"}
-            component="button"
+            href={documentHref(crumb.path)}
             underline="hover"
             color="inherit"
-            onClick={() => onSelect(crumb.path)}
           >
             {crumb.label}
           </Link>

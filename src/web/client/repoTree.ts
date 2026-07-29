@@ -47,6 +47,16 @@ export function conceptByPath(index: RepoIndex, path: string): Concept | undefin
   return index.concepts.find((concept) => concept.path === normalized);
 }
 
+/**
+ * Title for a routed path: the document's own title, the directory name for a
+ * directory listing, and the repository title at the root.
+ */
+export function pageTitle(index: RepoIndex, path: string): string {
+  const normalized = normalizePath(path);
+  const concept = conceptByPath(index, normalized);
+  return concept?.title || basename(normalized) || index.title;
+}
+
 export function listDirectory(index: RepoIndex, path: string): ReadonlyArray<DirectoryEntry> {
   const normalized = normalizePath(path);
   const prefix = normalized ? `${normalized}/` : "";

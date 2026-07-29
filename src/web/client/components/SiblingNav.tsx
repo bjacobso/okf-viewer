@@ -7,9 +7,13 @@ import ListItemText from "@mui/material/ListItemText";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { useEffect, useRef } from "react";
 
 import type { Concept } from "../../../domain/schemas.js";
 import { basename, dirname } from "../repoTree.js";
+import { revealDelta } from "../scroll.js";
+
+const REVEAL_MARGIN = 8;
 
 export function SiblingNav({
   selectedPath,
@@ -21,6 +25,24 @@ export function SiblingNav({
   readonly onSelect: (path: string) => void;
 }) {
   const directory = dirname(selectedPath) || "Repository root";
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const selectedRef = useRef<HTMLDivElement | null>(null);
+
+  // Reveal the current document inside the scrollable list — both when
+  // navigation moves the selection out of view and when a deep link mounts the
+  // pane with the selected file already past the visible window. Scrolls the
+  // list alone, never the page, so it cannot fight the document scroll.
+  useEffect(() => {
+    const list = listRef.current;
+    const item = selectedRef.current;
+    if (!list || !item) {
+      return;
+    }
+    const delta = revealDelta(list.getBoundingClientRect(), item.getBoundingClientRect(), REVEAL_MARGIN);
+    if (delta !== 0) {
+      list.scrollTop += delta;
+    }
+  }, [selectedPath, siblings]);
 
   return (
     <Paper variant="outlined" sx={{ overflow: "hidden" }}>
@@ -35,10 +57,13 @@ export function SiblingNav({
           {siblings.length} files
         </Typography>
       </Stack>
-      <List dense disablePadding>
+      {/* The pane is sticky, so the list scrolls on its own to keep every
+          sibling reachable in directories with many files. */}
+      <List ref={listRef} dense disablePadding sx={{ maxHeight: "min(60vh, 520px)", overflowY: "auto" }}>
         {siblings.map((concept) => (
           <ListItemButton
             key={concept.path}
+            ref={concept.path === selectedPath ? selectedRef : undefined}
             selected={concept.path === selectedPath}
             onClick={() => onSelect(concept.path)}
           >

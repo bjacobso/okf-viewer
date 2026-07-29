@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { escapeHtml, hasMathMarkdown, highlightCode, languageFromClassName, withLineNumbers } from "../src/web/client/components/Markdown.js";
+import {
+  escapeHtml,
+  hasMathMarkdown,
+  highlightCode,
+  languageFromClassName,
+  resolveLinkHref,
+  withLineNumbers
+} from "../src/web/client/components/Markdown.js";
 
 describe("Markdown code rendering helpers", () => {
   it("preserves language classes from fenced code blocks", () => {
@@ -29,5 +36,16 @@ describe("Markdown code rendering helpers", () => {
     expect(hasMathMarkdown("Inline $a + b$ math")).toBe(true);
     expect(hasMathMarkdown(["$$", "x = 1", "$$"].join("\n"))).toBe(true);
     expect(hasMathMarkdown("Price is \\$10 and no math")).toBe(false);
+  });
+});
+
+describe("Markdown link resolution", () => {
+  it("preserves local document anchors in viewer URLs", () => {
+    expect(
+      resolveLinkHref("guides/overview.md", "./details.md#chosen-section")
+    ).toBe("/guides/details.md#chosen-section");
+    expect(resolveLinkHref("guides/overview.md", "#local-section")).toBe(
+      "/guides/overview.md#local-section"
+    );
   });
 });

@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import { useState } from "react";
 
 import type { ConceptDetail } from "../../../domain/schemas.js";
+import { documentHref } from "../state.js";
 import { MetadataContent } from "./MetadataPanel.js";
 
 type PanelTab = "metadata" | "backlinks" | "links";
@@ -22,12 +23,10 @@ const tabSx = {
 
 export function SidePanelTabs({
   detail,
-  onSelect,
   onConvertToDeck,
   canEdit
 }: {
   readonly detail: ConceptDetail;
-  readonly onSelect: (path: string) => void;
   readonly onConvertToDeck: (path: string) => Promise<void>;
   readonly canEdit: boolean;
 }) {
@@ -56,7 +55,11 @@ export function SidePanelTabs({
             <LinkList empty="No backlinks yet.">
               {detail.backlinks.map((link) => (
                 <li key={`${link.sourcePath}-${link.href}`}>
-                  <Link component="button" variant="body2" underline="hover" onClick={() => onSelect(link.sourcePath)}>
+                  <Link
+                    variant="body2"
+                    underline="hover"
+                    href={documentHref(link.sourcePath)}
+                  >
                     {link.sourceTitle}
                   </Link>
                 </li>
@@ -68,13 +71,25 @@ export function SidePanelTabs({
               {docLinks.map((link) =>
                 link.targetPath && link.kind === "local-doc" ? (
                   <li key={`${link.href}-${link.targetPath}`}>
-                    <Link component="button" variant="body2" underline="hover" onClick={() => onSelect(link.targetPath!)}>
+                    <Link
+                      variant="body2"
+                      underline="hover"
+                      href={documentHref(link.targetPath!, link.anchor)}
+                    >
                       {link.label || link.href}
                     </Link>
                   </li>
                 ) : (
                   <li key={link.href}>
-                    <Link variant="body2" underline="hover" href={link.href} target="_blank" rel="noreferrer">
+                    <Link
+                      variant="body2"
+                      underline="hover"
+                      href={
+                        link.kind === "anchor"
+                          ? documentHref(concept.path, link.anchor)
+                          : link.href
+                      }
+                    >
                       {link.label || link.href}
                     </Link>
                   </li>

@@ -11,12 +11,18 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useWindowSize } from "../hooks.js";
 import { useScrollContainer } from "../scroll.js";
+import { documentHref } from "../state.js";
 import { extractHeadings } from "../toc.js";
 
 const ACTIVE_OFFSET = 120;
-const SCROLL_MARGIN = 24;
 
-export function TableOfContents({ markdown }: { readonly markdown: string }) {
+export function TableOfContents({
+  markdown,
+  path
+}: {
+  readonly markdown: string;
+  readonly path: string;
+}) {
   const headings = useMemo(() => extractHeadings(markdown), [markdown]);
   const minDepth = useMemo(() => headings.reduce((min, heading) => Math.min(min, heading.depth), 6), [headings]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -79,18 +85,6 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
     return null;
   }
 
-  const goTo = (id: string) => {
-    const element = document.getElementById(id);
-    const container = scroll?.element.current;
-    if (!element || !container) {
-      return;
-    }
-    const top =
-      element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - SCROLL_MARGIN;
-    container.scrollTo({ top, behavior: "smooth" });
-    setActiveId(id);
-  };
-
   return (
     <Paper
       variant="outlined"
@@ -132,10 +126,8 @@ export function TableOfContents({ markdown }: { readonly markdown: string }) {
             return (
               <Link
                 key={heading.id}
-                component="button"
-                type="button"
+                href={documentHref(path, heading.id)}
                 underline="none"
-                onClick={() => goTo(heading.id)}
                 title={heading.text}
                 sx={{
                   display: "block",

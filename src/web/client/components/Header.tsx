@@ -110,8 +110,6 @@ export function Header({
         />
         <Link
           href="https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md"
-          target="_blank"
-          rel="noreferrer"
           underline="hover"
           variant="body2"
           color="text.secondary"

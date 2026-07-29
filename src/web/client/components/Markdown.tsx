@@ -25,6 +25,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { loadMermaidRenderer } from "../mermaid.js";
+import { documentHref } from "../state.js";
 import { headingIdByLine } from "../toc.js";
 
 hljs.registerLanguage("bash", bash);
@@ -157,13 +158,11 @@ const SLIDE_SX = {
 export function Markdown({
   markdown,
   sourcePath,
-  slide = false,
-  onSelect
+  slide = false
 }: {
   readonly markdown: string;
   readonly sourcePath?: string;
   readonly slide?: boolean;
-  readonly onSelect?: (path: string) => void;
 }) {
   useEffect(() => {
     if (hasMathMarkdown(markdown)) {
@@ -181,7 +180,7 @@ export function Markdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
-        components={markdownComponents(sourcePath, slide, onSelect, headingIds)}
+        components={markdownComponents(sourcePath, slide, headingIds)}
       >
         {markdown}
       </ReactMarkdown>
@@ -196,7 +195,6 @@ export function hasMathMarkdown(markdown: string): boolean {
 function markdownComponents(
   sourcePath: string | undefined,
   slide: boolean,
-  onSelect: ((path: string) => void) | undefined,
   headingIds: ReadonlyMap<number, string>
 ): Components {
   return {
@@ -225,7 +223,7 @@ function markdownComponents(
         {children}
       </Typography>
     ),
-    a: ({ href, children }) => renderLink(sourcePath, href, children, onSelect),
+    a: ({ href, children }) => renderLink(sourcePath, href, children),
     img: ({ src, alt }) => {
       const resolvedSrc = resolveAssetSrc(sourcePath, src);
       return <Box component="img" src={resolvedSrc} alt={alt ?? ""} />;
@@ -421,47 +419,41 @@ function MermaidDiagram({ source, slide }: { readonly source: string; readonly s
 function renderLink(
   sourcePath: string | undefined,
   href: string | undefined,
-  children: React.ReactNode,
-  onSelect: ((path: string) => void) | undefined
+  children: React.ReactNode
 ) {
   if (!href) {
     return <>{children}</>;
   }
 
-  // In-page anchors are plain fragment links. Routing lives in the pathname, so
-  // the browser's native fragment scroll (honoring each heading's scroll-margin)
-  // handles these without disturbing the route.
-  if (href.startsWith("#")) {
-    return <Link href={href}>{children}</Link>;
+  return (
+    <Link href={resolveLinkHref(sourcePath, href)}>
+      {children}
+    </Link>
+  );
+}
+
+export function resolveLinkHref(
+  sourcePath: string | undefined,
+  href: string
+): string {
+  if (isExternalHref(href)) {
+    return href;
   }
 
-  if (isExternalHref(href)) {
-    return (
-      <Link href={href} target="_blank" rel="noreferrer">
-        {children}
-      </Link>
-    );
+  const hashIndex = href.indexOf("#");
+  const anchor = hashIndex >= 0 ? href.slice(hashIndex + 1) : undefined;
+  if (hashIndex === 0) {
+    return sourcePath ? documentHref(sourcePath, anchor) : href;
   }
 
   const targetPath = resolveRelativePath(sourcePath, href);
-  if (isMarkdownPath(targetPath) && onSelect) {
-    return (
-      <Link
-        component="button"
-        type="button"
-        underline="hover"
-        onClick={() => onSelect(targetPath)}
-        sx={{ font: "inherit", verticalAlign: "baseline" }}
-      >
-        {children}
-      </Link>
-    );
+
+  if (isMarkdownPath(targetPath)) {
+    return documentHref(targetPath, anchor);
   }
 
-  const localHref = isMarkdownPath(targetPath)
-    ? `/${targetPath.split("/").map(encodeURIComponent).join("/")}`
-    : `/api/file?path=${encodeURIComponent(targetPath)}`;
-  return <Link href={localHref}>{children}</Link>;
+  const assetHref = `/api/file?path=${encodeURIComponent(targetPath)}`;
+  return anchor === undefined ? assetHref : `${assetHref}#${anchor}`;
 }
 
 function resolveAssetSrc(sourcePath: string | undefined, src: string | undefined): string | undefined {

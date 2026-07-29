@@ -16,6 +16,7 @@ import Typography from "@mui/material/Typography";
 
 import type { RepoIndex } from "../../../domain/schemas.js";
 import { breadcrumbs, directoryReadme, listDirectory, normalizePath } from "../repoTree.js";
+import { documentHref } from "../state.js";
 import { Markdown } from "./Markdown.js";
 
 export function DirectoryView({
@@ -33,7 +34,7 @@ export function DirectoryView({
 
   return (
     <Stack spacing={2.5} sx={{ width: "min(100%, 1024px)", mx: "auto", px: { xs: 2, md: 3 }, py: 3 }}>
-      <PathCrumbs path={normalized} onSelect={onSelect} />
+      <PathCrumbs path={normalized} />
 
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
         <Table size="small" aria-label={`Files in ${normalized || "repository root"}`}>
@@ -91,7 +92,7 @@ export function DirectoryView({
             </Typography>
           </Stack>
           <Paper variant="outlined" sx={{ p: { xs: 2, md: 3.5 } }}>
-            <Markdown markdown={readme.body} sourcePath={readme.path} onSelect={onSelect} />
+            <Markdown markdown={readme.body} sourcePath={readme.path} />
           </Paper>
         </Box>
       ) : null}
@@ -100,11 +101,9 @@ export function DirectoryView({
 }
 
 function PathCrumbs({
-  path,
-  onSelect
+  path
 }: {
   readonly path: string;
-  readonly onSelect: (path: string) => void;
 }) {
   const crumbs = breadcrumbs(path);
   return (
@@ -117,10 +116,9 @@ function PathCrumbs({
         ) : (
           <Link
             key={crumb.path || "root"}
-            component="button"
+            href={documentHref(crumb.path)}
             underline="hover"
             color="inherit"
-            onClick={() => onSelect(crumb.path)}
           >
             {crumb.label}
           </Link>

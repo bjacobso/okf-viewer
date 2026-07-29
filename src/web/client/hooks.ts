@@ -1,4 +1,15 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+
+// Captured before the app renders, so an empty title falls back to the document
+// title shipped in index.html rather than a hard-coded duplicate of it.
+const baseDocumentTitle = document.title;
+
+/** Keeps the browser tab title in sync with `title`. */
+export function useDocumentTitle(title: string): void {
+  useEffect(() => {
+    document.title = title || baseDocumentTitle;
+  }, [title]);
+}
 
 // External store for the window size, consumed via useSyncExternalStore. This is the
 // sanctioned place the resize subscription lives; components read a reactive value
