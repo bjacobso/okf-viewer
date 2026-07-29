@@ -92,14 +92,26 @@ export function DocumentView({
               View deck
             </Button>
           ) : null}
-          <Paper variant="outlined" sx={{ minWidth: 0, overflow: "hidden" }}>
+          <Paper
+            className="ContentCard"
+            variant="outlined"
+            sx={{
+              minWidth: 0,
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              maxHeight: { xs: showDocument ? "min(72dvh, 720px)" : "none", sm: "none" },
+              borderRadius: { xs: 3, sm: 1 },
+              boxShadow: { xs: "0 14px 40px rgb(31 35 40 / 12%)", sm: "none" }
+            }}
+          >
             {concept.deck ? (
               <Tabs
                 value={contentView}
                 onChange={(_event, value: ExplorerView) =>
                   onContentViewChange(value)
                 }
-                sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}
+                sx={{ borderBottom: 1, borderColor: "divider", px: 2, flexShrink: 0 }}
               >
                 <Tab value="document" label="Document" />
                 <Tab
@@ -108,7 +120,16 @@ export function DocumentView({
                 />
               </Tabs>
             ) : null}
-            <Box sx={{ p: { xs: 2, md: 3.5 } }}>
+            <Box
+              className="ContentCardScrollArea"
+              sx={{
+                minHeight: 0,
+                overflowY: showDocument ? "auto" : "visible",
+                overscrollBehavior: "contain",
+                WebkitOverflowScrolling: "touch",
+                p: { xs: 2, md: 3.5 }
+              }}
+            >
               {concept.deck && contentView === "slides" ? (
                 <Suspense
                   fallback={

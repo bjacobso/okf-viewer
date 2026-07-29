@@ -3,8 +3,19 @@
   .ExplorerTopbar,
   .ExplorerHeader,
   .SlideToolbar,
+  .SlideMobileControls,
   .SlideSide {
     display: none !important;
+  }
+
+  .ContentCard {
+    max-height: none !important;
+    box-shadow: none !important;
+  }
+
+  .ContentCardScrollArea,
+  .SlideScrollArea {
+    overflow: visible !important;
   }
 
   .ExplorerShell,
@@ -24,7 +35,13 @@
 
   .SlidePaper {
     width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
     box-shadow: none !important;
     break-after: page;
+  }
+
+  .SlideScrollArea {
+    height: auto !important;
   }
 }
